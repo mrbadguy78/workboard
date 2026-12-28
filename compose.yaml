@@ -1,0 +1,41 @@
+# Local single-user shell. Source is bind-mounted, so each worktree runs its own
+# code and needs its own dependencies (see ENVIRONMENT.md).
+services:
+  php:
+    build: .
+    image: workboard-php:local
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:80"
+    volumes:
+      - .:/app
+    depends_on:
+      database:
+        condition: service_healthy
+
+  node:
+    image: node@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+    working_dir: /app
+    environment:
+      NO_COLOR: "1"
+      npm_config_update_notifier: "false"
+    volumes:
+      - .:/app
+    profiles: [tools]
+
+  database:
+    image: postgres@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: app
+      # No password: the port is never published, only this compose network reaches it.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "app", "-d", "app"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  database:

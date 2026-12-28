@@ -1,0 +1,27 @@
+# Paths only the main session may change (one glob per line, gitignore-like:
+# '**' spans directories, a bare name matches at any depth, and a trailing
+# '/' covers a directory and everything under it). The list in the main
+# checkout also applies in task worktrees.
+#
+# The orchestrator adds approved acceptance tests here after they are
+# committed, so an agent cannot change a test to make its code pass. An
+# agent that thinks a protected test is wrong returns QUESTION instead.
+#
+# Example:
+# tests/acceptance/**
+
+# CI, test runners and their configuration, infrastructure.
+.github/**
+.agentic-kit/**
+scripts/**
+Dockerfile
+.dockerignore
+compose*.yaml
+compose*.yml
+ENVIRONMENT.md
+phpunit.dist.xml
+phpunit.xml
+vite.config.*
+vitest.config.*
+vitest.workspace.*
+tsconfig*.json

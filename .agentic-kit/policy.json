@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "mode": "pr",
+  "planning": {"clarifications": 1, "revisions": 1, "spike_minutes": 30},
+  "review": {"max_rounds": 2, "max_repairs": 2, "max_syncs": 2},
+  "testing": {
+    "local_scope": "targeted",
+    "runners": {
+      "phpunit": {
+        "argv": ["docker", "compose", "run", "--rm", "-T", "php", "vendor/bin/phpunit", "--colors=never", "{file}"],
+        "ran_pattern": "^(?:OK \\(|Tests: )(\\d+)",
+        "selector": {"pattern": "tests/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+Test\\.php", "under": "tests"}
+      },
+      "vitest": {
+        "argv": ["docker", "compose", "run", "--rm", "-T", "--no-deps", "node", "node", "scripts/vitest-one.mjs", "{file}"],
+        "ran_pattern": "^\\s*Tests\\s+(?:\\d+ failed \\| )?(\\d+) (?:passed|failed)",
+        "selector": {"pattern": "assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\\.test\\.tsx?", "under": "assets"}
+      }
+    }
+  },
+  "ci": {"required_checks": ["backend", "frontend"]},
+  "issues": {"destination": "outbox"}
+}

@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git push *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh release create *)",
+      "Bash(gh repo delete *)",
+      "Bash(docker push *)",
+      "Bash(podman push *)",
+      "Read(**/.env)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Edit(.agentic-kit/tools/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PROJECT_DIR}/.agentic-kit/hooks/guard.py\"; w() { echo \"{\\\"systemMessage\\\":\\\"agentic-kit: $1\\\"}\"; }; [ -f \"$f\" ] || { w \"guard.py is missing, so nothing is being checked\"; exit 0; }; command -v python3 >/dev/null 2>&1 || { w \"python3 is missing, so the guard cannot run and nothing is being checked\"; exit 0; }; python3 \"$f\""
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PROJECT_DIR}/.agentic-kit/hooks/subagent_stop.py\"; w() { echo \"{\\\"systemMessage\\\":\\\"agentic-kit: $1\\\"}\"; }; [ -f \"$f\" ] || { w \"subagent_stop.py is missing, so nothing is being checked\"; exit 0; }; command -v python3 >/dev/null 2>&1 || { w \"python3 is missing, so the stop check cannot run and nothing is being checked\"; exit 0; }; python3 \"$f\""
+          }
+        ]
+      }
+    ]
+  }
+}

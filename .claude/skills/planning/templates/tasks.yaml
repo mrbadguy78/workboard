@@ -1,0 +1,58 @@
+# Task plan for one feature.
+# Definitions (everything above the "orchestrator only" line in each task)
+# are written by the Planner and change only after an approved change.
+# State fields are written by the orchestrator only.
+
+feature: <slug>
+brief: docs/work/<slug>/brief.md
+feature_branch: feature/<slug>
+target_branch: main        # the branch the PR goes to
+preparation_commit: null   # orchestrator: feature head at the preparation checkpoint
+brief_part1_sha256: null   # orchestrator: digest of the approved part 1 (validate_tasks.py --brief-digest)
+max_parallel: 2            # raise only after measuring resource use
+
+tasks:
+  - id: T1
+    title: <imperative title>
+    type: feature          # feature | bugfix | refactor | infrastructure | spike | docs
+                           # executor: Implementer (feature, bugfix, refactor, docs),
+                           # Platform Engineer (infrastructure), Planner (spike)
+    goal: <behaviour delivered or outcome proved>
+    languages: [php]       # language skill per path is in ENVIRONMENT.md
+    covers: [AC-1]         # acceptance criteria IDs; [] for pure technical tasks
+    touches:               # paths or modules expected to change
+      - src/Flags/
+      - tests/Flags/
+    depends_on: []
+    skills: [test-first, software-design, lang-php]
+    verification:          # commands from ENVIRONMENT.md that prove it
+      - make acceptance
+      - make check
+    manual_checks: []      # quoted strings, e.g. "live: AC-1 preview matches assignment"
+    security_trigger: false   # true if it touches a trigger area in the security skill
+    read_first:            # optional: files every agent on this task reads first
+      - docs/adr/0003-flag-storage.md
+    notes: <pointers to design sections, spike verdicts>
+    # --- orchestrator only ---
+    state: ready           # ready | implementing | checking | reviewing | awaiting-manual | integrating | done
+                           # | blocked | needs-decision | recovering | investigating | replanning | reopened
+                           # | needs-revalidation
+    attempts: 0
+    max_attempts: 3
+    additional_attempts_granted: 0       # raised only with the user's recorded approval
+    integration_attempts: 0
+    max_integration_attempts: 2
+    additional_integration_attempts_granted: 0
+    reopen_count: 0
+    branch: null           # task/<slug>/<ID>, or task/<slug>/<ID>-reopen-<n>
+    worktree: null
+    compose_project: null
+    base_commit: null          # where the task branch started
+    review_base_commit: null   # start of the review diff; moves with each sync
+    head_commit: null          # exact revision last checked and reviewed
+    reviews: []                # task reports only, oldest first, repo-relative
+    evidence: []               # checks, revalidation and manual records, repo-relative
+    verdict: null              # spike tasks only: path of the verdict file
+
+uncovered_criteria: []     # - {id: AC-n, reason: ...}
+brief_issues: []           # - {date: ..., issue: ..., status: open|resolved}
