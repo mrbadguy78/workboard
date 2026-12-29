@@ -31,4 +31,21 @@ class ProjectRepository extends ServiceEntityRepository
         $entityManager->persist($project);
         $entityManager->flush();
     }
+
+    /**
+     * Writes the changes made to loaded projects. A duplicate name raises
+     * {@see \Doctrine\DBAL\Exception\UniqueConstraintViolationException}, as
+     * in {@see self::add()}.
+     */
+    public function saveChanges(): void
+    {
+        $this->getEntityManager()->flush();
+    }
+
+    public function remove(Project $project): void
+    {
+        $entityManager = $this->getEntityManager();
+        $entityManager->remove($project);
+        $entityManager->flush();
+    }
 }

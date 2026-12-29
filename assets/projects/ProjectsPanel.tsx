@@ -1,11 +1,32 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { createProject, listProjects, type CreateResult, type Project } from './api';
+import { flushSync } from 'react-dom';
+import { createProject, deleteProject, listProjects, renameProject, type CreateResult, type Project } from './api';
+import { DeleteDialog } from './DeleteDialog';
+import { RenameForm, renameFieldId } from './RenameForm';
 
 type LoadState = 'loading' | 'ready' | 'failed';
 type Feedback = { text: string; rejected: boolean };
 
 const NO_FEEDBACK: Feedback = { text: '', rejected: false };
 const WRAP = { overflowWrap: 'anywhere' } as const;
+// Spacing by margin: a text node would become part of the row's text.
+const ROW_BUTTON = { marginInlineStart: '0.5em' } as const;
+
+const GONE = 'This project no longer exists.';
+const RENAME_ERRORS = {
+  name_required: 'Enter a project name.',
+  name_taken: 'A project with this name already exists.',
+  failed: 'Could not rename the project. Try again.',
+} as const;
+
+type Renaming = { id: number; error: string };
+type Deleting = { project: Project; failed: boolean };
+
+const rowButtonId = (action: 'rename' | 'delete', id: number) => `${action}-project-${id}`;
+
+function focusRowButton(action: 'rename' | 'delete', id: number) {
+  document.getElementById(rowButtonId(action, id))?.focus();
+}
 
 // Fixed texts only: nothing the server sends is shown.
 function feedbackFor(result: CreateResult): Feedback {
@@ -28,6 +49,13 @@ export function ProjectsPanel() {
   const [feedback, setFeedback] = useState<Feedback>(NO_FEEDBACK);
   const field = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
+  const [renaming, setRenaming] = useState<Renaming | null>(null);
+  const [deleting, setDeleting] = useState<Deleting | null>(null);
+  // One rename or delete request at a time; other activations are ignored.
+  const actionPending = useRef(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  // False once a delete is settled, so that closing the dialog is no cancel.
+  const cancellable = useRef(false);
 
   useEffect(() => {
     let current = true;
@@ -67,6 +95,86 @@ export function ProjectsPanel() {
     }
   }
 
+  /** Takes a project that was deleted, here or elsewhere, off the page. */
+  function removeProject(id: number, text: string) {
+    flushSync(() => {
+      setRenaming(null);
+      setDeleting(null);
+      setProjects((current) => current.filter((project) => project.id !== id));
+      setFeedback({ text, rejected: false });
+    });
+    field.current?.focus();
+  }
+
+  function openRename(id: number) {
+    if (actionPending.current) return;
+    setRenaming({ id, error: '' });
+  }
+
+  function cancelRename(id: number) {
+    if (actionPending.current) return;
+    flushSync(() => setRenaming(null));
+    focusRowButton('rename', id);
+  }
+
+  async function saveRename(project: Project, value: string) {
+    if (actionPending.current) return;
+    actionPending.current = true;
+    const { id } = project;
+    // Cleared first, so that a repeated error is announced again.
+    setRenaming({ id, error: '' });
+    const result = await renameProject(id, value);
+    actionPending.current = false;
+
+    switch (result.kind) {
+      case 'renamed': {
+        const { name: newName } = result.project;
+        flushSync(() => {
+          setRenaming(null);
+          setProjects((current) => current.map((other) => (other.id === id ? result.project : other)));
+          setFeedback({ text: `Project "${project.name}" renamed to "${newName}".`, rejected: false });
+        });
+        focusRowButton('rename', id);
+        return;
+      }
+      case 'not_found':
+        removeProject(id, GONE);
+        return;
+      default:
+        setRenaming({ id, error: RENAME_ERRORS[result.kind] });
+        document.getElementById(renameFieldId(id))?.focus();
+    }
+  }
+
+  function openDelete(project: Project) {
+    if (actionPending.current) return;
+    cancellable.current = true;
+    setRenaming(null);
+    setDeleting({ project, failed: false });
+  }
+
+  function cancelDelete(id: number) {
+    if (!cancellable.current) return;
+    setDeleting(null);
+    focusRowButton('delete', id);
+  }
+
+  async function confirmDelete(project: Project) {
+    if (actionPending.current) return;
+    actionPending.current = true;
+    setDeleting({ project, failed: false });
+    const result = await deleteProject(project.id);
+    actionPending.current = false;
+
+    if (result.kind === 'failed') {
+      setDeleting({ project, failed: true });
+      return;
+    }
+    cancellable.current = false;
+    dialog.current?.close();
+    removeProject(project.id, result.kind === 'deleted' ? `Project "${project.name}" deleted.` : GONE);
+  }
+
   return (
     <section>
       <form onSubmit={submit}>
@@ -92,10 +200,48 @@ export function ProjectsPanel() {
         <ul aria-label="Projects">
           {projects.map((project) => (
             <li key={project.id} style={WRAP}>
-              {project.name}
+              {renaming?.id === project.id ? (
+                <RenameForm
+                  id={project.id}
+                  name={project.name}
+                  error={renaming.error}
+                  onSave={(value) => void saveRename(project, value)}
+                  onCancel={() => cancelRename(project.id)}
+                />
+              ) : (
+                <>
+                  {project.name}
+                  <input
+                    type="button"
+                    id={rowButtonId('rename', project.id)}
+                    value="Rename"
+                    aria-label={`Rename ${project.name}`}
+                    style={ROW_BUTTON}
+                    onClick={() => openRename(project.id)}
+                  />
+                  <input
+                    type="button"
+                    id={rowButtonId('delete', project.id)}
+                    value="Delete"
+                    aria-label={`Delete ${project.name}`}
+                    style={ROW_BUTTON}
+                    onClick={() => openDelete(project)}
+                  />
+                </>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {deleting && (
+        <DeleteDialog
+          ref={dialog}
+          name={deleting.project.name}
+          failed={deleting.failed}
+          isPending={() => actionPending.current}
+          onConfirm={() => void confirmDelete(deleting.project)}
+          onCancelled={() => cancelDelete(deleting.project.id)}
+        />
       )}
     </section>
   );
