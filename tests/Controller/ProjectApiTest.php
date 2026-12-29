@@ -1,0 +1,321 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+final class ProjectApiTest extends WebTestCase
+{
+    private const NAME_REQUIRED = [
+        'error' => ['code' => 'name_required', 'message' => 'Enter a project name.'],
+    ];
+    private const NAME_TAKEN = [
+        'error' => ['code' => 'name_taken', 'message' => 'A project with this name already exists.'],
+    ];
+
+    private KernelBrowser $client;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+        $this->connection()->executeStatement('TRUNCATE TABLE project RESTART IDENTITY');
+    }
+
+    public function testListIsEmptyWhenNothingIsStored(): void
+    {
+        $this->client->request('GET', '/api/projects');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['projects' => []], $this->json());
+        self::assertStringStartsWith('application/json', $this->client->getResponse()->headers->get('Content-Type'));
+    }
+
+    public function testCreatedProjectIsReturnedAndListed(): void
+    {
+        $this->post('Alpha');
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['project' => ['id' => 1, 'name' => 'Alpha']], $this->json());
+
+        $this->client->request('GET', '/api/projects');
+        self::assertSame(['projects' => [['id' => 1, 'name' => 'Alpha']]], $this->json());
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function trimmedNames(): iterable
+    {
+        yield 'spaces around' => ['  Alpha  ', 'Alpha'];
+        yield 'tab and newline around' => ["\tAlpha\n", 'Alpha'];
+        yield 'inner space kept' => ['Alpha Beta', 'Alpha Beta'];
+        yield 'inner double space kept' => [' Alpha  Beta ', 'Alpha  Beta'];
+        yield 'no-break space and ideographic space around' => ["\u{00A0}Alpha\u{3000}", 'Alpha'];
+    }
+
+    #[DataProvider('trimmedNames')]
+    public function testNameIsStoredTrimmed(string $input, string $stored): void
+    {
+        $this->post($input);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame($stored, $this->json()['project']['name']);
+        self::assertSame([$stored], $this->storedNames());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function blankNames(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'spaces' => ['   '];
+        yield 'tab and newline' => ["\t\n"];
+        yield 'no-break space' => ["\u{00A0}"];
+    }
+
+    #[DataProvider('blankNames')]
+    public function testBlankNameIsRejectedAndNothingIsCreated(string $input): void
+    {
+        $this->post('Alpha');
+        $this->post($input);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(self::NAME_REQUIRED, $this->json());
+        self::assertSame(['Alpha'], $this->storedNames());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function duplicateNames(): iterable
+    {
+        yield 'same' => ['Alpha'];
+        yield 'lower case' => ['alpha'];
+        yield 'upper case with spaces' => [' ALPHA '];
+    }
+
+    #[DataProvider('duplicateNames')]
+    public function testDuplicateNameIsRejectedIgnoringCase(string $input): void
+    {
+        $this->post('Alpha');
+        $this->post($input);
+
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame(self::NAME_TAKEN, $this->json());
+        self::assertSame(['Alpha'], $this->storedNames());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function distinctNames(): iterable
+    {
+        yield 'longer' => ['Alpha2'];
+        yield 'shorter' => ['Alph'];
+    }
+
+    #[DataProvider('distinctNames')]
+    public function testDistinctNameIsCreated(string $input): void
+    {
+        $this->post('Alpha');
+        $this->post($input);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame($input, $this->json()['project']['name']);
+        self::assertCount(2, $this->storedNames());
+    }
+
+    public function testNonEnglishCaseVariantIsADuplicate(): void
+    {
+        $this->post('Ärger');
+        $this->post('ärger');
+
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame(['Ärger'], $this->storedNames());
+    }
+
+    public function testVeryLongNamesAreAcceptedAndStillUnique(): void
+    {
+        $name = str_repeat('x', 5000);
+
+        $this->post($name);
+        self::assertResponseStatusCodeSame(201);
+
+        $this->post(strtoupper($name));
+        self::assertResponseStatusCodeSame(409);
+    }
+
+    public function testProjectsAreListedNewestFirstInANewRequestAfterReboot(): void
+    {
+        $this->post('Alpha');
+        $this->post('Beta');
+
+        self::ensureKernelShutdown();
+        $client = static::createClient();
+        $client->request('GET', '/api/projects');
+
+        $body = json_decode($client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(
+            ['projects' => [['id' => 2, 'name' => 'Beta'], ['id' => 1, 'name' => 'Alpha']]],
+            $body,
+        );
+    }
+
+    public function testMarkupRoundTripsExactly(): void
+    {
+        $markup = '<script>alert(1)</script>';
+
+        $this->post($markup);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame($markup, $this->json()['project']['name']);
+
+        $this->client->request('GET', '/api/projects');
+        self::assertSame([$markup], array_column($this->json()['projects'], 'name'));
+    }
+
+    public function testQuotesAndSqlFragmentsAreStoredAsPlainText(): void
+    {
+        $name = "Robert'); DROP TABLE project;--";
+
+        $this->post($name);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame([$name], $this->storedNames());
+    }
+
+    public function testDatabaseRejectsADuplicateKeyWhateverTheApplicationDoes(): void
+    {
+        $this->post('Alpha');
+        $key = (string) $this->connection()->fetchOne('SELECT name_key FROM project');
+
+        $this->expectException(UniqueConstraintViolationException::class);
+
+        $this->connection()->executeStatement(
+            'INSERT INTO project (name, name_key) VALUES (:name, :key)',
+            ['name' => 'Other', 'key' => $key],
+        );
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function malformedBodies(): iterable
+    {
+        yield 'not json' => ['not json'];
+        yield 'empty body' => [''];
+        yield 'empty list' => ['[]'];
+        yield 'list of names' => ['["Alpha"]'];
+        yield 'scalar' => ['"Alpha"'];
+        yield 'empty object' => ['{}'];
+        yield 'number name' => ['{"name": 5}'];
+        yield 'null name' => ['{"name": null}'];
+        yield 'array name' => ['{"name": ["Alpha"]}'];
+        yield 'NUL in name' => ['{"name": "a\u0000b"}'];
+        yield 'lone surrogate' => ['{"name": "\ud800"}'];
+    }
+
+    #[DataProvider('malformedBodies')]
+    public function testMalformedBodyIsRejectedAndNothingIsStored(string $body): void
+    {
+        $this->client->request('POST', '/api/projects', [], [], ['CONTENT_TYPE' => 'application/json'], $body);
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame('invalid_request', $this->json()['error']['code']);
+        self::assertSame([], $this->storedNames());
+    }
+
+    public function testJsonContentTypeWithCharsetIsAccepted(): void
+    {
+        $this->client->request(
+            'POST',
+            '/api/projects',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json; charset=utf-8'],
+            '{"name": "Alpha"}',
+        );
+
+        self::assertResponseStatusCodeSame(201);
+    }
+
+    /** @return iterable<string, array{?string}> */
+    public static function otherContentTypes(): iterable
+    {
+        yield 'plain text' => ['text/plain'];
+        yield 'form' => ['application/x-www-form-urlencoded'];
+        yield 'none' => [null];
+    }
+
+    #[DataProvider('otherContentTypes')]
+    public function testOtherContentTypeIsRejectedAndNothingIsStored(?string $contentType): void
+    {
+        $server = null === $contentType ? [] : ['CONTENT_TYPE' => $contentType];
+        $this->client->request('POST', '/api/projects', [], [], $server, '{"name": "Alpha"}');
+
+        self::assertResponseStatusCodeSame(415);
+        self::assertSame('unsupported_media_type', $this->json()['error']['code']);
+        self::assertSame([], $this->storedNames());
+    }
+
+    public function testResponsesCarryNoCorsHeaders(): void
+    {
+        $this->client->request('GET', '/api/projects', [], [], ['HTTP_ORIGIN' => 'http://attacker.example']);
+
+        self::assertFalse($this->client->getResponse()->headers->has('Access-Control-Allow-Origin'));
+    }
+
+    public function testUntrustedHostIsRejectedAndNothingIsStored(): void
+    {
+        $this->client->request(
+            'POST',
+            '/api/projects',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_HOST' => 'attacker.example'],
+            '{"name": "Alpha"}',
+        );
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame([], $this->storedNames());
+    }
+
+    public function testLoopbackAddressHostIsTrusted(): void
+    {
+        $this->client->request('GET', '/api/projects', [], [], ['HTTP_HOST' => '127.0.0.1:8080']);
+
+        self::assertResponseStatusCodeSame(200);
+    }
+
+    public function testUnknownApiPathAnswersWithAFixedJsonError(): void
+    {
+        $this->client->request('GET', '/api/nothing-here');
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame('error', $this->json()['error']['code']);
+        self::assertStringNotContainsString('nothing-here', (string) $this->client->getResponse()->getContent());
+    }
+
+    private function post(string $name): void
+    {
+        $this->client->request(
+            'POST',
+            '/api/projects',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            json_encode(['name' => $name], JSON_THROW_ON_ERROR),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function json(): array
+    {
+        return json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /** @return list<string> */
+    private function storedNames(): array
+    {
+        return $this->connection()->fetchFirstColumn('SELECT name FROM project ORDER BY id');
+    }
+
+    private function connection(): Connection
+    {
+        return static::getContainer()->get(Connection::class);
+    }
+}

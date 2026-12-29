@@ -2,6 +2,9 @@
 framework:
     secret: '%env(APP_SECRET)%'
 
+    # Only what the 127.0.0.1-only port can receive; blocks DNS rebinding.
+    trusted_hosts: ['^localhost$', '^127\.0\.0\.1$']
+
     # Note that the session will be started ONLY if you read or write from it.
     session: true
 
