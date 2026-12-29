@@ -21,4 +21,4 @@ Short and specific to the feature. A page, not a document set.
    criterion or task that implements and tests it.
 6. **Residual risk**: what is accepted, and who accepted it.
 
-Record it in the threat-model table in `brief.md` part 2.
+Record it in the design notes of the proposal.

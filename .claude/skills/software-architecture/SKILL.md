@@ -53,7 +53,7 @@ Write one only if all three hold:
    earth did they do it this way?".
 3. **A real trade-off** - a credible alternative was rejected for a reason.
 
-If any is false, the design section of the brief, a commit message or a code comment is enough, unless the user asks for an ADR. Format: one
+If any is false, the design section, a commit message or a code comment is enough, unless the user asks for an ADR. Format: one
 short paragraph each for context, decision and consequences (including the
 negative ones), plus a revisit trigger. Follow the project's existing ADR
 format and numbering if it has one; otherwise use `docs/adr/NNNN-title.md`.

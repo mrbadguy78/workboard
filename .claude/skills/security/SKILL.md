@@ -26,11 +26,10 @@ not a requirement number you have not checked.
 - **Plan**: a threat model for the feature, kept short and specific
   (reference file). Each threat gets a mitigation and a task or criterion
   that covers it.
-- **Build**: the Implementer runs the security commands from
-  `ENVIRONMENT.md` and fixes findings in the task.
+- **Build**: the Implementer applies the per-diff checklist to its own
+  change. CI runs the scanners; a finding is fixed in the ticket.
 - **Review**: the Reviewer applies the per-diff checklist to every task
   and the deep checklist for trigger areas.
-- **Ship**: one integrated review over the full feature diff.
 
 ## Trigger areas for the deep review
 
@@ -44,7 +43,7 @@ container and CI changes.
 
 ## Scanners
 
-Every project's `ENVIRONMENT.md` defines a `security` command combining:
+CI runs the project's scanners on every PR:
 
 - **Static analysis (SAST)** for the language, plus taint analysis where
   available.

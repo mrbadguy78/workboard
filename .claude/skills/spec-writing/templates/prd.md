@@ -38,7 +38,7 @@ Later (candidate follow-ups, not planned):
 
 ## Features
 Each feature delivers something a user can use on its own. Features are
-built in this order; each becomes one brief in `docs/work/<feature-slug>/`.
+built in this order.
 
 | Order | Feature slug | What the user can do afterwards | Criteria |
 |---|---|---|---|

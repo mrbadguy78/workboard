@@ -1,6 +1,6 @@
 ---
 name: test-first
-description: "Test-first development in two loops: BDD-style acceptance scenarios derived from the brief's acceptance criteria (outer loop) and TDD red-green-refactor (inner loop), plus property-based tests for rules with invariants and mutation testing as a check on test strength. Use whenever writing or changing behaviour, fixing a bug, writing tests, or when the Implementer agent works a task. Language-agnostic; the language skill names the tools. Not for refactoring without behaviour change (use refactoring)."
+description: "Test-first development in two loops: BDD-style acceptance scenarios derived from the approved acceptance criteria (outer loop) and TDD red-green-refactor (inner loop), plus property-based tests for rules with invariants and a check that each test can fail. Use whenever writing or changing behaviour, fixing a bug, writing tests, or when the Implementer agent works a task. Language-agnostic; the language skill names the tools. Not for refactoring without behaviour change (use refactoring)."
 ---
 
 # Test-first (outer acceptance loop, inner TDD loop)
@@ -50,9 +50,9 @@ Given/When/Then structure are enough.
 ## Examples at the edges
 
 When a criterion has an edge (threshold, limit, range, rounding, date
-boundary), take the example values from the brief, input and expected
+boundary), take the example values from the spec, input and expected
 output on both sides of the edge, and put them in the test as written. If
-the brief gives none, raise a brief issue and ask. Do not pick the values
+the spec gives none, raise a brief issue and ask. Do not pick the values
 yourself from your reading of the code: that tests your reading, not the
 requirement.
 
@@ -79,7 +79,7 @@ worthless.
 
 ## Critical journey tests
 
-An end-to-end test of a critical user journey (see `planning`) is a
+An end-to-end test of a critical user journey (a protected path) is a
 contract: the journey must keep working, and the test is not part of the
 implementation. You may rewrite the implementation freely to make it
 pass; you may not edit, skip or weaken the test. If you think the test
@@ -140,11 +140,11 @@ for the new behaviour. Keep the pinned scope as small as the change needs.
 
 ## Criteria that need a manual check
 
-When the brief names a manual check for a criterion (for example visual
+When the spec names a manual check for a criterion (for example visual
 layout or a third-party sandbox that cannot be automated), automate
 everything around it that you can, and list the manual check in your
 return so the reviewer can mark the criterion `MANUAL_REQUIRED`. Never
-mark a criterion manual on your own: only the brief or plan can.
+mark a criterion manual on your own: only the spec or plan can.
 
 ## Replace, don't layer
 
