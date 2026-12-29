@@ -2,11 +2,18 @@
 
 namespace App\Tests\Controller;
 
+use App\EventListener\ApiExceptionListener;
+use Doctrine\DBAL\Exception\InvalidArgumentException as DbalException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 final class ProjectApiUnavailableTest extends WebTestCase
 {
+    private const INTERNAL_DETAIL = 'SQLSTATE[08006] SELECT * FROM project in /app/src/leak-marker.php';
+
     private ?string $originalEnv = null;
     private ?string $originalServer = null;
 
@@ -65,6 +72,65 @@ final class ProjectApiUnavailableTest extends WebTestCase
             json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR),
         );
         $this->assertNothingInternalLeaks((string) $client->getResponse()->getContent());
+    }
+
+    /**
+     * The controller answers its own database failures, so the listener's
+     * fallbacks are driven directly: no request above reaches them.
+     *
+     * @return iterable<string, array{\Throwable, int, string, string}>
+     */
+    public static function escapedExceptions(): iterable
+    {
+        yield 'database failure' => [new DbalException(self::INTERNAL_DETAIL), 503, 'unavailable', 'The service is unavailable. Try again.'];
+        yield 'any other failure' => [new \RuntimeException(self::INTERNAL_DETAIL), 500, 'error', 'Something went wrong. Try again.'];
+    }
+
+    #[DataProvider('escapedExceptions')]
+    public function testEscapedExceptionUnderApiAnswersWithAFixedJsonError(\Throwable $throwable, int $status, string $code, string $message): void
+    {
+        $event = $this->exceptionEvent('/api/projects', $throwable);
+
+        (new ApiExceptionListener())($event);
+
+        $response = $event->getResponse();
+        self::assertNotNull($response);
+        self::assertSame($status, $response->getStatusCode());
+        self::assertSame(
+            ['error' => ['code' => $code, 'message' => $message]],
+            json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR),
+        );
+        $this->assertNothingInternalLeaks((string) $response->getContent());
+        self::assertStringNotContainsString('leak-marker', (string) $response->getContent());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function pathsOutsideApi(): iterable
+    {
+        yield 'the page' => ['/'];
+        yield 'a path that only shares the first letters' => ['/apis'];
+    }
+
+    #[DataProvider('pathsOutsideApi')]
+    public function testExceptionOutsideApiIsLeftUntouched(string $path): void
+    {
+        $throwable = new \RuntimeException(self::INTERNAL_DETAIL);
+        $event = $this->exceptionEvent($path, $throwable);
+
+        (new ApiExceptionListener())($event);
+
+        self::assertNull($event->getResponse());
+        self::assertSame($throwable, $event->getThrowable());
+    }
+
+    private function exceptionEvent(string $path, \Throwable $throwable): ExceptionEvent
+    {
+        return new ExceptionEvent(
+            $this->createStub(HttpKernelInterface::class),
+            Request::create($path),
+            HttpKernelInterface::MAIN_REQUEST,
+            $throwable,
+        );
     }
 
     private function clientWithDatabase(string $url): \Symfony\Bundle\FrameworkBundle\KernelBrowser
