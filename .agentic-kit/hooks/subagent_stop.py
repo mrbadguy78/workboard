@@ -7,6 +7,8 @@ reporting DONE, a commit range and a passing `make check` (in the PR flow,
 the ticket's own verification: CI runs the rest). The orchestrator
 still runs the checks itself (state machine, "checking"); this gate only
 stops an agent from returning an answer the orchestrator cannot act on.
+In the factory profile `pod.py report` validates the Reviewer's JSON and
+allows its one correction, so this gate leaves that role alone.
 
 Input: hook JSON on stdin (agent_type, last_assistant_message,
 stop_hook_active). Output: {"decision": "block", "reason": ...} to send the
@@ -18,6 +20,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from pathlib import Path
 
 STATUS = r"^Status:\s*(DONE|BLOCKED|GATE_REQUIRED|QUESTION)\b"
 STATUS_LABEL = "a 'Status: DONE | BLOCKED | GATE_REQUIRED | QUESTION' line"
@@ -48,15 +51,12 @@ DONE_NEEDS = {
 }
 
 
-def json_report(message: str) -> bool:
-    """Shape only; this hook is a format aid, never the record of a review."""
-    fenced = re.search(r"```(?:json)?\s*\n(\{.*\})\s*\n```", message, re.S)
+def factory_profile() -> bool:
+    """The installer writes the profile beside the hooks directory."""
     try:
-        data = json.loads(fenced.group(1) if fenced else message)
-    except ValueError:
+        return (Path(__file__).absolute().parent.parent / "profile").read_text(encoding="utf-8").strip() == "factory"
+    except (OSError, ValueError):
         return False
-    return isinstance(data, dict) and {"reservation", "verdict"} <= set(data) \
-        and data["verdict"] in ("PASS", "CHANGES_REQUIRED", "BLOCKED")
 
 
 def main() -> int:
@@ -67,9 +67,9 @@ def main() -> int:
     agent = data.get("agent_type") or ""
     if agent not in RULES or data.get("stop_hook_active"):
         return 0
+    if agent == "reviewer" and factory_profile():
+        return 0
     message = data.get("last_assistant_message") or ""
-    if agent == "reviewer" and json_report(message):
-        return 0  # factory profile: pod.py report validates the structured report
     missing = [label for p, label in RULES[agent] if not re.search(p, message, re.M)]
     status = re.search(STATUS, message, re.M)
     if not missing and status and status.group(1) == "DONE":

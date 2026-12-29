@@ -4,7 +4,7 @@
 # (branch, worktree, pr, head_commit, attempts, reviews ...) itself.
 id: T1                       # letters, digits, - and _; not ending in -r<n> or -int
 title: <imperative title>
-type: feature                # feature | bugfix | refactor | infrastructure | spike | docs
+type: feature                # feature | bugfix | refactor | docs
 epic: <feature or project slug>
 goal: <behaviour delivered or outcome proved, in one or two sentences>
 depends_on: []               # ticket IDs that must be done first
@@ -12,7 +12,7 @@ parent: null                 # Story id when this is a Task; the parent is then 
 exclusions: [<what is out of scope>]
 constraints: [<known constraint, or "none known">]
 spec: {path: docs/work/<project>/prd.md, digest: <sha256 of the approved file>}
-risk: low                    # low | medium | high (high needs an approving GitHub review)
+risk: low                    # low | medium | high; high or security_trigger: true needs an approving GitHub review
 touches:                     # paths or modules expected to change; keep tickets that run together disjoint
   - src/flags/
   - tests/flags/
@@ -29,9 +29,6 @@ read_first:                  # optional: ADRs, spike verdicts, design sections
 ---
 # Details
 
-Anything the implementer needs beyond the fields above: pointers to the
-design section, the exact input and output examples at each edge (see
+Anything the implementer needs beyond the fields above: the design notes or
+a pointer to them, the exact input and output examples at each edge (see
 `spec-writing`), and what is out of scope.
-
-A `spike` ticket commits only its verdict file (`docs/work/<epic>/spikes/<id>.md`)
-and no code, so its pull request can merge like any other.

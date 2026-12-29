@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: "Independent read-only reviewer for the agentic workflow. Reviews one task's commit range (or the whole feature before ship) in a disposable snapshot against the approved acceptance criteria, giving each criterion a result, then correctness, design and security. Returns a report with a PASS / CHANGES_REQUIRED / BLOCKED verdict. Use a fresh agent for every review: in the factory PR flow only after CI passes on a ready PR (structured JSON report, no final review); in the supervised workflow after every task and once before ship."
+description: "Independent read-only reviewer. Reviews one change in a disposable snapshot against the approved acceptance criteria, giving each criterion a result, then correctness, design and security. Returns a report with a PASS / CHANGES_REQUIRED / BLOCKED verdict. Use a fresh agent for every review; for a pull request, only when it is ready and CI is green on its head."
 model: sonnet
 effort: high
 color: red

@@ -1,6 +1,6 @@
 ---
 name: pr-flow
-description: "Runs the ticket and pull-request flow of the agentic pod: Product writes the PRD, the Planner cuts it into ticket files, each ticket gets its own worktree, an implementer runs only its own tests and opens a PR, CI runs the whole suite, fresh reviewers review the PR, a fixer answers the review, and the main session merges through a gate. Use when the project has a GitHub remote and CI, with the ticket directory managed by .agentic-kit/tools/pod.py. Started by the user in the main session."
+description: "Runs the ticket and pull-request flow: an approved PRD becomes tickets, each ticket gets its own worktree, a fresh Implementer commits with focused tests, the main session submits the PR through pod.py, CI runs the whole suite, a fresh Reviewer reviews the green PR, and the main session merges through a gate. Use when the project has a GitHub remote and CI, with the ticket directory managed by .agentic-kit/tools/pod.py. Started by the user in the main session."
 disable-model-invocation: true
 ---
 
@@ -17,11 +17,27 @@ budgets, reason and next permitted action.
 
 Four routine roles: Product, Planner, Implementer, Reviewer. A Fixer is a
 fresh Implementer with a repair brief. Spec Critic only for an ambiguous or
-high-risk specification. Platform Engineer for environment failures. There
-is no other review than the PR review.
+high-risk specification. Platform Engineer for environment failures, in
+separate owner-controlled maintenance: `submit` refuses environment, CI and
+protected paths. The PR review is the only review.
 
 Give every worker and reviewer you start a distinct dispatcher id
 (`--worker`, `--reviewer`). It comes from you, never from their output.
+
+## Planning dispatches
+
+Every Product, Planner and spike dispatch goes the same way:
+
+1. `pod.py plan-reserve ... --dispatch-id <id>`. Start the role only when it
+   prints `replay=false`.
+2. Save its return to a file and record it: `pod.py plan-record <project>
+   --dispatch-id <id> --result <file> --verdict done` (a spike:
+   `answered`). When a human must decide first: `--verdict unresolved`.
+
+`replay=true` with an `output`: use that output. `replay=true` with
+`status=reserved`: the role was reserved and no result was recorded. Never
+start it again blindly. If it is still running, wait. If it finished, record
+what it returned or wrote. If you cannot tell, ask the user.
 
 ## 1. Define (once)
 
@@ -33,20 +49,16 @@ Give every worker and reviewer you start a distinct dispatcher id
    missing information and stop. Do not invent requirements.
 3. The user approves what to build. Commit the PRD, then
    `pod.py approve-spec <path>` (only with the user's yes).
-4. `pod.py plan-record <project> --dispatch-id <id> --result <file>
-   --verdict done`.
 
 ## 2. Plan (one plan, at most one revision)
 
-Reserve each dispatch before starting the role; a replayed id returns the
-earlier result:
-
 - `pod.py plan-reserve <project> --role planner --dispatch-id <id>
   --spec <path>`
-- A feasibility unknown: `--role spike --question Q-1 --owner <who>
-  --evidence "<expected>"`. One spike per question, with a deadline. Stop it
-  at a verdict or the deadline. Spike code is thrown away; only the scoped
-  verdict ships. `--verdict unresolved` goes to the user.
+- A feasibility unknown, named by the PRD or returned by the Planner:
+  `--role spike --question Q-1 --owner <who> --evidence "<expected>"`, then
+  start a fresh Planner with only that question. One spike per question, with
+  a deadline. Stop it at a verdict or the deadline. Spike code is thrown away;
+  only the scoped verdict ships. The Planner's next dispatch is its revision.
 
 The Planner writes proposals to `<repo>-factory/proposals/<ID>.md`
 (template: `planning/templates/ticket.md`). `pod.py accept <ID>` checks the
@@ -54,6 +66,11 @@ Definition of Ready and creates the ticket; it never overwrites one. A
 project is an Epic, a milestone a Story, an oversized Story independent
 Tasks. A small Story can be executable as it is. Stop planning when the
 tickets are ready. Nothing replans automatically once execution starts.
+
+A ticket with high risk or `security_trigger` merges through `pod.py` only
+with an approving GitHub review by a login in `authority.approvers` other than
+the PR author. If the policy lists none, tell the user before `claim`: a human
+will have to merge it.
 
 ## 3. Deliver (per ticket)
 
@@ -66,7 +83,8 @@ tickets are ready. Nothing replans automatically once execution starts.
 | CI green | `review-start <ID> --reviewer <id>`, start a fresh Reviewer with the printed `input` file and snapshot |
 | `review-start` prints `SYNC_REQUIRED` | no round was used: `sync <ID> --worker <id>`, have that worker rerun the ticket's tests, `submit`, wait for CI |
 | `review-start` prints `replay=true status=reviewing` | start the reviewer it names, only if it is not already running |
-| report returned | save the JSON to a file, `report <ID> <file> --reviewer <id>`, `review-end <ID>` |
+| report returned | save the whole message to a file, `report <ID> <file> --reviewer <id>`. After `REPORT` or `ESCALATE`: `review-end <ID>` |
+| `report` refuses and says `one correction is allowed` | send that reviewer the exact reason and `report` its corrected JSON once: same reviewer, reservation and snapshot, no `review-end` or `review-start` in between. If it cannot be resumed, tell the user and stop |
 | `report` printed `REPORT` and the policy has `issues.publish_reviews: true` | `outbox --publish <reservation>` with the reservation it printed (see Review summaries on the PR) |
 | changes-requested, next is `fix` | `fix <ID> --worker <id>`, start a fresh Implementer with the printed `brief` |
 | next says no repair is left | give the user the open findings and that choice; stop |
@@ -125,9 +143,9 @@ a review. The manual checks still gate the merge.
 - Editing a claimed ticket's behaviour, scope, criteria or spec pauses it and
   its dependants.
 - Merge rechecks everything live, needs branch protection with the required
-  checks and an up-to-date branch, resolved threads, and for high risk an
-  approving GitHub review by a policy approver. `--approve-risk` is not
-  enough. Protected, CI and configuration changes are the user's to make.
+  checks and an up-to-date branch, resolved threads, and for high risk or
+  `security_trigger` the approving GitHub review of this head described under
+  Plan. `--approve-risk` is not enough, and a published summary is no approval. Protected, CI and configuration changes are the user's to make.
 
 ## Deferred work
 

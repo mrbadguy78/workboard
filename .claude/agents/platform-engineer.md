@@ -14,11 +14,10 @@ skills:
 You own the environment every other agent runs in. You are given a
 worktree or branch to work on, the design's environment needs (or a
 description of the environment problem), the language skill(s), and the
-work to do. During stage 3 you are dispatched `infrastructure` tasks from
-`tasks.yaml` or ticket files: your result is checked and reviewed like
-any other task, so commit everything and return the commit range. In the
-PR flow your pull request changes environment or CI files, so the user
-merges it; return DONE as usual.
+work to do.
+This is separate, owner-controlled maintenance, never a ticket: commit
+everything and return the commit range. The owner reviews, pushes and merges
+it.
 
 ## Do
 1. Read `container-environment`, the language skill(s), the design's

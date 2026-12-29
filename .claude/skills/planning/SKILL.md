@@ -1,14 +1,13 @@
 ---
 name: planning
-description: "Stage 2 of the agentic workflow: turn an approved brief part 1 into a design (brief part 2), a threat model, ADRs where warranted, and a structured task plan (tasks.yaml) of small, typed, verifiable slices with dependencies, languages, skills and verification commands. Also decides when a spike is justified. Use when a brief is approved and work must be planned, when the user asks for a plan, design, task breakdown or spike, or when the Planner agent starts. Not for writing production code."
+description: "Turns an approved spec into a short design, a threat model, ADRs where warranted, and small, typed, verifiable work items with dependencies and checks. Also decides when a spike is justified. Use when an approved spec must be planned, when the user asks for a plan, design, task breakdown or spike, or when the Planner agent starts. Not for writing production code."
 ---
 
 # Planning (design and task slicing)
 
-Input: an approved `brief.md` part 1. Output: `brief.md` part 2,
-`tasks.yaml`, and ADRs only where they pass the ADR test. Templates:
-[templates/design.md](templates/design.md),
-[templates/tasks.yaml](templates/tasks.yaml).
+Input: the approved PRD. Output: one proposal per executable ticket
+([templates/ticket.md](templates/ticket.md)), and ADRs only where they pass
+the ADR test.
 
 Use with `software-architecture` for system-level choices, `software-design`
 for module-level choices, `security` for the threat model, and the
@@ -33,8 +32,12 @@ cannot be answered by reading docs or code:
   merges.
 - The verdict (answer, evidence, consequences) goes in
   `docs/work/<slug>/spikes/<topic>.md` and is cited in the design.
+- Only the dispatcher reserves a spike. Return the question, why it could
+  change the design, and the evidence you expect.
 
-## 3. Design (brief part 2)
+## 3. Design notes
+
+Write them under Details in each proposal.
 
 Keep it as short as the change allows. Cover:
 
@@ -47,24 +50,17 @@ Keep it as short as the change allows. Cover:
 - **Testing strategy**: which criteria are tested at which level, where
   property-based or contract tests apply, and any criterion that can
   only be checked manually (named check, who performs it).
-  **Critical journeys**: name one to three user journeys that must never
-  break (the ones you would be woken up for: sign-up, log-in, pay), and
-  how each is tested end to end with one command. Ask the user to confirm
-  the list; the code shows what the app can do, not what the business
-  cares about. Cut the first journey test as its own early task, from the
-  most complex journey, so seeding, log-in and third-party fakes are
-  solved once. List the journey test files in `.agentic-kit/protected-paths`
-  after the user approves them; CI runs them on every PR.
 - **Environment needs**: services, containers, languages per path, CI
   changes for the Platform Engineer.
+  Changes to environment, CI or protected files are separate
+  owner-controlled maintenance, not a ticket: name them in your return.
 - **Risks and rollout**: what could go wrong, feature flags, migration
   order, rollback.
 
 Write an ADR only for decisions that pass the ADR test in
 `software-architecture`. List the ADRs (new and existing) that constrain
 a task in its `read_first`, so the Implementer and Reviewer read them.
-Name every new ADR in the plan summary: the user reads new ADRs at the
-plan gate, and a plan with a new ADR always needs the user's approval.
+Name every new ADR in your return.
 
 ## 4. Tickets
 
@@ -80,7 +76,7 @@ line limits or speculative design. Use ordinary `depends_on`; no stacks.
 **Ready** means: stable id and parent mapping (`epic`, optional `parent`),
 approved spec path and digest, goal, exclusions, known constraints, criteria
 ids the spec defines, declared paths, dependencies, explicit risk, and
-permitted test selectors using the policy's runners. Docs, spikes and purely
+permitted test selectors using the policy's runners. Docs and purely
 technical work may give `alternative_evidence` with a reason instead.
 
 **Acceptance**: prefer a reproducible automated check that the available tools
@@ -89,6 +85,12 @@ example, can often be tested in a headless browser. Name a human check only
 when no available tool can decide the criterion. State in the ticket what the
 person checks and why it cannot be automated. Never drop or replace a manual
 check that the approved spec requires.
+
+**Merge authority**: `pod.py merge` accepts a ticket with `risk: high` or
+`security_trigger: true` only after an approving GitHub review by a login in
+the policy's `authority.approvers` other than the PR author. Name these
+tickets in your return, and say when the policy lists no such approver: a
+human must then merge.
 
 Set no state fields: the controller owns them and rejects them. Stop when
 every ticket is ready. You get one plan and at most one revision.
