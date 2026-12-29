@@ -189,8 +189,11 @@ the old behaviour. Do not add new tests beside contradicting old ones.
 - Removed and renamed behaviour needs a mapping too: `path::name` for a
   removed or old name (a caller or regression test is enough),
   `path::Class.method` for methods (Go: `path::Receiver.Method`),
-  `path::<removed>` for a deleted file, `path::<file>` when the file cannot be
-  analyzed (or only blank lines changed). `submit` names each missing entry.
+  `path::<module>` for code outside any class or function,
+  `path::<removed>` for a deleted file, `path::<file>` for languages other than
+  Python, Go and PHP (such as TS and TSX), or when the file cannot be analyzed
+  or only blank lines changed. `submit` names every missing key in one refusal:
+  copy those keys exactly.
   `no_behaviour_change` with a reason is accepted, except as above for
   refactors.
 - After committing: `runtests.py <ticket> --map <mapping.json>`. A sentence

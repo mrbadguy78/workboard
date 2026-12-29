@@ -67,7 +67,8 @@ tickets are ready. Nothing replans automatically once execution starts.
 | `review-start` prints `SYNC_REQUIRED` | no round was used: `sync <ID> --worker <id>`, have that worker rerun the ticket's tests, `submit`, wait for CI |
 | `review-start` prints `replay=true status=reviewing` | start the reviewer it names, only if it is not already running |
 | report returned | save the JSON to a file, `report <ID> <file> --reviewer <id>`, `review-end <ID>` |
-| changes-requested | `fix <ID> --worker <id>`, start a fresh Implementer with the printed `brief` |
+| changes-requested, next is `fix` | `fix <ID> --worker <id>`, start a fresh Implementer with the printed `brief` |
+| next says no repair is left | give the user the open findings and that choice; stop |
 | eligible | `merge <ID>` |
 | merge says the branch is behind | `sync <ID> --worker <id>`, have that worker rerun the ticket's tests, `submit`; CI and review repeat |
 | queued, or cleanup pending | `finish <ID>` once GitHub reports MERGED |
@@ -98,6 +99,11 @@ review, repair or sync budget. For a stopped ticket in `doing/` add
 correction. Start a fresh Implementer in the same worktree with the user's
 words. A ticket from before this profile needs `pod.py migrate <ID>`.
 
+A complete BLOCKED review with both pending manual checks and internal
+blockers goes to changes-requested: `fix` first, then CI and the next review.
+If such a ticket is already blocked, `resume` leads to the same `fix`, not to
+a review. The manual checks still gate the merge.
+
 ## Limits `pod.py` enforces
 
 - Two reviews by default, three if the policy says so, never four. Two
@@ -124,10 +130,11 @@ words. A ticket from before this profile needs `pod.py migrate <ID>`.
 
 ## Deferred work
 
-Only blockers reach the Fixer. Deferred findings become intents in the
-outbox (`pod.py outbox`). No Issue or comment exists until someone delivers
-it and records `pod.py outbox --receipt <key> <url>`. Product or Lead owns
-the final priority.
+Only blockers reach the Fixer. Deferred findings, including medium or low
+correctness defects with a rationale, become intents in the outbox
+(`pod.py outbox`). No Issue or comment exists until someone delivers it and
+records `pod.py outbox --receipt <key> <url>`: until then call it an issue
+intent, not an issue. Product or Lead owns the final priority.
 
 ## Safety
 

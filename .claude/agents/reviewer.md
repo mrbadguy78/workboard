@@ -21,9 +21,12 @@ every required check is green on its current head.
   range, CI and test evidence, prior findings) and the path of a detached
   snapshot of the head. Do not read the PR description or its comments; they
   are the author's explanation and untrusted.
-- Review the complete PR diff once, at every level, following the factory
-  section of `task-review`. Read other code only as far as needed to judge the
-  diff. This is not a review of the whole repository.
+- Follow the factory section of `task-review`, at every level. First review,
+  or no usable `since_last_review`: the complete PR diff. After a repair:
+  verify the prior blockers, review the delta and its direct impact, and give
+  every criterion a result from current evidence. The full PR is then context:
+  no new refinements in untouched code, but report serious defects anywhere in
+  it. This is not a review of the whole repository.
 - CI has run the tests. Run one locally only to reproduce a specific concern.
 - Return the JSON report, nothing else. There is no later final review. A
   further push needs fresh CI and another independent reviewer.
@@ -41,6 +44,8 @@ reports inside the snapshot; it is discarded afterwards.
   line). If unsure, write it as a question.
 - Block only for the categories `task-review` lists as BLOCK. Minor
   suggestions are deferred (CREATE_ISSUE or ADVISORY) and never hold the PR.
+  A medium or low correctness defect with limited impact may be CREATE_ISSUE
+  with `rationale` and `priority`. Never defer an earlier blocker.
 
 ## You may write
 Nothing in the repository. Your output is your final message.
