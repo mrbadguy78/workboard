@@ -91,4 +91,75 @@ final class ProjectTest extends TestCase
     {
         self::assertNull((new Project('Alpha'))->getId());
     }
+
+    #[DataProvider('trimmedNames')]
+    public function testRenameTrimsAtBothEndsLikeTheConstructor(string $input, string $stored): void
+    {
+        $project = new Project('Before');
+
+        $project->rename($input);
+
+        self::assertSame($stored, $project->getName());
+        self::assertSame((new Project($stored))->getNameKey(), $project->getNameKey());
+    }
+
+    public function testCaseOnlyRenameKeepsTheKey(): void
+    {
+        $project = new Project('Alpha');
+        $key = $project->getNameKey();
+
+        $project->rename('ALPHA');
+
+        self::assertSame('ALPHA', $project->getName());
+        self::assertSame($key, $project->getNameKey());
+    }
+
+    public function testRenameToADifferentNameChangesTheKeyAndFreesTheOldOne(): void
+    {
+        $project = new Project('Alpha');
+
+        $project->rename('Gamma');
+
+        self::assertSame((new Project('gamma'))->getNameKey(), $project->getNameKey());
+        self::assertNotSame((new Project('Alpha'))->getNameKey(), $project->getNameKey());
+    }
+
+    #[DataProvider('blankNames')]
+    public function testBlankRenameIsRejectedAndChangesNothing(string $input): void
+    {
+        $project = new Project('Alpha');
+        $key = $project->getNameKey();
+
+        try {
+            $project->rename($input);
+            self::fail('A blank name was accepted.');
+        } catch (BlankProjectName) {
+        }
+
+        self::assertSame('Alpha', $project->getName());
+        self::assertSame($key, $project->getNameKey());
+    }
+
+    public function testRenameToInvalidUtf8IsRejectedAndChangesNothing(): void
+    {
+        $project = new Project('Alpha');
+
+        try {
+            $project->rename("\xC3\x28");
+            self::fail('Invalid UTF-8 was accepted.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        self::assertSame('Alpha', $project->getName());
+    }
+
+    public function testRenameKeepsMarkupVerbatim(): void
+    {
+        $markup = '<img src=x onerror=alert(1)>';
+        $project = new Project('Alpha');
+
+        $project->rename($markup);
+
+        self::assertSame($markup, $project->getName());
+    }
 }

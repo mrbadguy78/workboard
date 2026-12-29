@@ -32,16 +32,17 @@ class Project
      */
     public function __construct(string $rawName)
     {
-        $trimmed = preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $rawName);
-        if (null === $trimmed) {
-            throw new \InvalidArgumentException('The project name is not valid UTF-8.');
-        }
-        if ('' === $trimmed) {
-            throw new BlankProjectName();
-        }
+        [$this->name, $this->nameKey] = self::nameAndKey($rawName);
+    }
 
-        $this->name = $trimmed;
-        $this->nameKey = hash('sha256', mb_convert_case($trimmed, MB_CASE_FOLD, 'UTF-8'));
+    /**
+     * Same rules as the constructor. Nothing changes when the name is rejected.
+     *
+     * @throws BlankProjectName when nothing is left after trimming
+     */
+    public function rename(string $rawName): void
+    {
+        [$this->name, $this->nameKey] = self::nameAndKey($rawName);
     }
 
     public function getId(): ?int
@@ -57,5 +58,23 @@ class Project
     public function getNameKey(): string
     {
         return $this->nameKey;
+    }
+
+    /**
+     * @return array{string, string} the trimmed name and its key
+     *
+     * @throws BlankProjectName when nothing is left after trimming
+     */
+    private static function nameAndKey(string $rawName): array
+    {
+        $trimmed = preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $rawName);
+        if (null === $trimmed) {
+            throw new \InvalidArgumentException('The project name is not valid UTF-8.');
+        }
+        if ('' === $trimmed) {
+            throw new BlankProjectName();
+        }
+
+        return [$trimmed, hash('sha256', mb_convert_case($trimmed, MB_CASE_FOLD, 'UTF-8'))];
     }
 }
