@@ -44,6 +44,7 @@ profile) the same commands run the bounded PR flow of factory.py, which adds:
     pod.py decide  <ID> <action> --note record the user's decision
     pod.py migrate <ID>                 controller state for an older ticket
     pod.py outbox [--receipt KEY URL]   pending Issue and comment intents
+    pod.py outbox --publish KEY         post one review comment (policy opt-in)
 
 Pushes only ever go to `task/*` branches. Merging is gated here, not by
 GitHub approvals (one identity cannot approve its own pull request).
@@ -927,9 +928,13 @@ def parser() -> argparse.ArgumentParser:
     de.add_argument("action", choices=["resume", "accept-definition", "investigated-flake", "manual-verified"])
     de.add_argument("--note", required=True)
     de.add_argument("--worker", help="the dispatcher's id of the fresh implementer that continues")
+    de.add_argument("--exception", dest="exceptions", action="append", metavar="CRITERION",
+                    help="manual-verified: a manual check accepted as an exception, not as passed")
+    de.add_argument("--public-summary", help="manual-verified: one line written to be shown on the PR")
     add("migrate", factory_only(factory.cmd_migrate))
-    add("outbox", factory_only(factory.cmd_outbox), False).add_argument("--receipt", nargs=2,
-                                                                        metavar=("KEY", "URL"))
+    ob = add("outbox", factory_only(factory.cmd_outbox), False)
+    ob.add_argument("--receipt", nargs=2, metavar=("KEY", "URL"))
+    ob.add_argument("--publish", metavar="KEY", help="post one review comment intent, if the policy allows it")
     return ap
 
 

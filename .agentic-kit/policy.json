@@ -19,5 +19,5 @@
     }
   },
   "ci": {"required_checks": ["backend", "frontend"]},
-  "issues": {"destination": "outbox"}
+  "issues": {"destination": "outbox", "publish_reviews": true}
 }

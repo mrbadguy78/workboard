@@ -75,6 +75,11 @@ hypothesis and says so.
    Record the results in `ENVIRONMENT.md` under "Proof".
 3. Two slots run `check` at the same time without interfering.
 
+For a deployable service, when setting up or changing its config, images,
+processes, backing services or logs, consult
+[Twelve-Factor](../software-architecture/references/twelve-factor.md). Apply it
+selectively; project constraints and existing conventions come first.
+
 ## Images and dependencies
 
 - Pin base images by version, ideally by digest; pin tool versions;

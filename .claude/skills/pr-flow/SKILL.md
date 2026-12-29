@@ -67,6 +67,7 @@ tickets are ready. Nothing replans automatically once execution starts.
 | `review-start` prints `SYNC_REQUIRED` | no round was used: `sync <ID> --worker <id>`, have that worker rerun the ticket's tests, `submit`, wait for CI |
 | `review-start` prints `replay=true status=reviewing` | start the reviewer it names, only if it is not already running |
 | report returned | save the JSON to a file, `report <ID> <file> --reviewer <id>`, `review-end <ID>` |
+| `report` printed `REPORT` and the policy has `issues.publish_reviews: true` | `outbox --publish <reservation>` with the reservation it printed (see Review summaries on the PR) |
 | changes-requested, next is `fix` | `fix <ID> --worker <id>`, start a fresh Implementer with the printed `brief` |
 | next says no repair is left | give the user the open findings and that choice; stop |
 | eligible | `merge <ID>` |
@@ -135,6 +136,40 @@ correctness defects with a rationale, become intents in the outbox
 (`pod.py outbox`). No Issue or comment exists until someone delivers it and
 records `pod.py outbox --receipt <key> <url>`: until then call it an issue
 intent, not an issue. Product or Lead owns the final priority.
+
+## Review summaries on the PR
+
+Off by default. The project owner turns it on with
+`"issues": {"destination": "outbox", "publish_reviews": true}` in
+`.agentic-kit/policy.json`. Until then everything stays local, and
+`outbox --publish` refuses.
+
+When it is on, after each accepted `report`, run
+`pod.py outbox --publish <reservation>` once. It posts one ordinary PR
+comment labelled "Automated factory review" through the signed-in `gh`
+account. The comment gives the ticket, round, reviewed commit, CI at review
+time, verdict, blockers, prior resolutions, deferred items and pending
+criteria. It holds only structured facts, never the Reviewer's text.
+`decide <ID> manual-verified` prints an `intent=` for a follow-up. Add
+`--exception <criterion>` for each manual check the user accepted although it
+did not pass. Add `--public-summary "<one line>"` only when the user wrote
+that line to be public; the `--note` is never published. Publish the review
+comment first, then `outbox --publish <intent>`. The follow-up links to the
+review and does not change its verdict.
+
+`--publish` posts nothing unless the repository, the PR and its head still
+match the saved review and the signed-in account is the one that tried
+first. It prints `PUBLISHED` only when GitHub confirms the comment, and saves
+its URL and ID. A repeat prints `replay=true` and posts nothing. `PENDING`
+means delivery is not confirmed. Give the user the reason. Later, run the
+same command again: it looks for its marker from the same account. After
+one attempt it never sends again, even after an error, and stays `PENDING`
+until that exact comment appears. A receipt recorded by hand with
+`--receipt` is not a confirmed comment: `--publish` refuses it and sends
+nothing. Never start a review, an agent or a repair because of a
+publishing error. Do not publish old intents in bulk: they are refused or
+belong to an older head. Publishing changes no gate: the comment is not an
+approval, and the merge rules stay the same.
 
 ## Safety
 

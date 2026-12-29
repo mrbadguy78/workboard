@@ -1597,7 +1597,7 @@ def cmd_report(args, pod) -> int:
             "severity": f["severity"], "introduced_sha": entry["introduced_sha"] if entry else res["head"],
             "last_seen_sha": res["head"], "blocked_head": res["head"], "resolution_sha": None,
             "thread": None}
-    deliver_intents(pod, t, st, res, data)
+    deliver_intents(pod, t, st, res, data, {f["id"]: key for key, f in keys})
     render(pod, t, res, data)
     if verdict == "PASS":
         st.update(substate="eligible", reason="", next=f"pod.py merge {t.id}")
@@ -1623,24 +1623,30 @@ def cmd_report(args, pod) -> int:
     return 0
 
 
-def deliver_intents(pod, t, st: dict, res: dict, data: dict) -> None:
+def issue_key(repo: str, f: dict) -> str:
+    path = f["location"].split(":")[0]
+    return sha([repo, "issue", f["category"], path, f.get("symbol") or "", f.get("defect") or ""])[:16]
+
+
+def deliver_intents(pod, t, st: dict, res: dict, data: dict, ids: dict) -> None:
     """Outbox entries are create-only, so a replay never duplicates them. No
     external Issue or comment exists until a receipt is recorded."""
     outbox, repo = ctl(pod) / "outbox", st["pr"]["repo"]
     for f in data["findings"]:
         if f["disposition"] != "CREATE_ISSUE":
             continue
-        path = f["location"].split(":")[0]
-        key = sha([repo, "issue", f["category"], path, f.get("symbol") or "", f.get("defect") or ""])[:16]
+        key = issue_key(repo, f)
         create_json(outbox / f"issue-{key}.json", {
             "kind": "issue", "fingerprint": key, "title": f["title"], "evidence": f["evidence"],
             "impact": f["impact"], "suggested_fix": f["suggested_fix"], "effort": f["effort"],
             "rationale": f.get("rationale"),
             "priority": f.get("priority") or ("P3" if f["severity"] == "low" else "P2"),
             "source_pr": st["pr"]["number"], "location": f["location"], "receipt": None})
+    # bound to the repository, PR, reservation, report and head; only structured facts, never reviewer text
     create_json(outbox / f"comment-{res['id']}.json", {
-        "kind": "comment", "fingerprint": res["id"], "source_pr": st["pr"]["number"],
-        "report": res["report"], "verdict": res["verdict"], "receipt": None})
+        "kind": "comment", "fingerprint": res["id"], "event": "review", "source_pr": st["pr"]["number"],
+        "repo": repo, "ticket": t.id, "reservation": res["id"], "report": res["report"],
+        "verdict": res["verdict"], "facts": review_facts(pod, t, st, res, data, ids), "receipt": None})
 
 
 def render(pod, t, res: dict, data: dict) -> None:
@@ -2041,14 +2047,40 @@ def cmd_decide(args, pod) -> int:
         # a new generation voids every earlier approval; counters stay
         st.update(definition=sha(definition(t)), generation=st["generation"] + 1)
     last = st["reservations"][-1] if st["reservations"] else None
+    exceptions, summary = getattr(args, "exceptions", None) or [], getattr(args, "public_summary", None)
+    if (exceptions or summary is not None) and args.action != "manual-verified":
+        raise Refused("--exception and --public-summary belong to manual-verified")
     if args.action == "manual-verified" and not manual_only(pod, st, last):
         raise Refused("manual-verified needs a review of this head that is blocked only on manual checks")
+    if args.action == "manual-verified":
+        report = read_json(ctl(pod) / "evidence" / f"{last['report']}.json")
+        manual = [c["id"] for c in report["criteria"] if c["result"] == "MANUAL_REQUIRED"]
+        for c in exceptions:
+            if c not in manual:
+                raise Refused(f"{c} is not a pending manual check of this review ({', '.join(manual)})")
+        summary = public_summary(summary)
     repair = args.action == "resume" and repair_before_manual(pod, st, last)
     if args.action == "resume" and last and not repair \
             and (last["verdict"] == "BLOCKED" or last.get("unrecoverable")):
         last["key"] = ""  # a new review of the same head may be reserved; it uses the budget
     st["decisions"].append({"action": args.action, "note": args.note, "at": stamp(),
-                            "definition": st["definition"], "head": st["submitted_head"]})
+                            "definition": st["definition"], "head": st["submitted_head"],
+                            **({"exceptions": exceptions} if exceptions else {}),
+                            **({"reservation": last["id"]} if args.action == "manual-verified" else {})})
+    intent = None
+    if args.action == "manual-verified":
+        # a linked follow-up of the review; the note stays private, the review keeps its verdict
+        index = len(st["decisions"]) - 1
+        intent = f"{last['id']}-d{index}"
+        # this index is not saved yet, so an intent already there was abandoned and never published
+        write_json(ctl(pod) / "outbox" / f"comment-{intent}.json", {
+            "kind": "comment", "fingerprint": intent, "event": f"d{index}", "follows": last["id"],
+            "source_pr": st["pr"]["number"], "repo": st["pr"]["repo"], "ticket": t.id,
+            "reservation": last["id"], "report": last["report"], "verdict": last["verdict"],
+            "definition": st["definition"], "facts": {"ticket": t.id, "round": last["round"], "max_rounds": pod.policy["review"]["max_rounds"],
+                      "head": last["head"], "verdict": last["verdict"]},
+            "verified": [c for c in manual if c not in exceptions], "exceptions": exceptions,
+            "summary": summary, "receipt": None})
     if st["substate"] in STOPPED and t.status != "review":
         if args.worker and args.worker not in st["workers"]:
             st["workers"].append(args.worker)
@@ -2063,7 +2095,7 @@ def cmd_decide(args, pod) -> int:
         st.update(substate="changes-requested", next=f"pod.py fix {t.id}")
     save(pod, st)
     pod.log(t.id, f"user decision {args.action}: {args.note}")
-    result("DECIDED", ticket=t.id, action=args.action, substate=st["substate"],
+    result("DECIDED", ticket=t.id, action=args.action, substate=st["substate"], **({"intent": intent} if intent else {}),
            **({} if t.status == "review" or not a else
               {"worker": a["worker"], "attempt": a["n"], "deadline": a["deadline"]}))
     return 0
@@ -2095,8 +2127,236 @@ def cmd_migrate(args, pod) -> int:
     return 0
 
 
+# ------------------------------------------------------- review publication
+LABEL = "Automated factory review"
+SAFE_LOCATION = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,200}(:\d{1,9})?")
+SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,80}")
+# what must never reach a public comment: local paths, credentials, hidden HTML
+UNSAFE = re.compile(r"(?<![\w.:/])(/[\w.-]+){2,}|~/|[A-Za-z]:\\|\b(ghp|gho|ghs|ghu|github_pat)_\w+|\bsk-\w{8}"
+                    r"|AKIA[0-9A-Z]{12}|-----BEGIN|<!--|-->")
+
+
+def review_facts(pod, t, st: dict, res: dict, data: dict, ids: dict) -> dict:
+    """What a public review summary may say: closed vocabularies, ids and slugs
+    the controller checked. Evidence, titles and other reviewer text stay out."""
+    slug = lambda v: v if isinstance(v, str) and SLUG.fullmatch(v) else None
+    ident = lambda v: v if isinstance(v, str) and SAFE_ID.fullmatch(v) else None
+    ran = st["ci_runs"].get(res["head"]) or {}
+    return {
+        "ticket": t.id, "round": res["round"], "max_rounds": pod.policy["review"]["max_rounds"],
+        "head": res["head"], "verdict": res["verdict"],
+        "ci": [[n, (ran.get(n) or {}).get("conclusion")] for n in policy.check_names(pod.policy)],
+        "blockers": [{"id": ids.get(f["id"]), "category": f["category"], "severity": f["severity"],
+                      "criterion": ident(f.get("criterion")), "defect": slug(f.get("defect")),
+                      "location": f["location"] if SAFE_LOCATION.fullmatch(f["location"]) else None,
+                      "external": f.get("external") is True}
+                     for f in data["findings"] if f["disposition"] == "BLOCK"],
+        "prior": [{"id": r["id"], "status": r["status"], "defect": slug(st["findings"][r["id"]].get("defect"))}
+                  for r in data["prior_resolutions"]],
+        "deferred": [{"issue": issue_key(st["pr"]["repo"], f), "category": f["category"],
+                      "severity": f["severity"], "defect": slug(f.get("defect"))}
+                     for f in data["findings"] if f["disposition"] == "CREATE_ISSUE"],
+        "pending": [{"id": c["id"], "result": c["result"]} for c in data["criteria"] if c["result"] != "PASS"]}
+
+
+def public_summary(text: str | None) -> str | None:
+    """A summary the user wrote to be public: one plain line, checked here."""
+    if text is None:
+        return None
+    text = text.strip()
+    if not text or len(text) > 300 or any(ord(c) < 32 for c in text) or UNSAFE.search(text):
+        raise Refused("the public summary must be one plain line of at most 300 characters, with no local "
+                      "path, credential or HTML comment")
+    return text
+
+
+def plain(text: str) -> str:
+    """Shown as text, not as Markdown or HTML."""
+    return re.sub(r"([\\`*_{}\[\]()<>#!|~])", r"\\\1", text)
+
+
+def marker(intent: dict) -> str:
+    return f"<!-- agentic-kit factory-review {intent['reservation']} {intent['event']} -->"
+
+
+def heading(label: str, repo: str, facts: dict) -> str:
+    head = facts["head"]
+    return (f"**{label}** · {facts['ticket']} · round {facts['round']}/{facts['max_rounds']} · "
+            f"commit [{head[:7]}](https://github.com/{repo}/commit/{head})")
+
+
+def render_comment(pod, intent: dict) -> str:
+    repo, facts = intent["repo"], intent["facts"]
+    if intent["event"] != "review":
+        return render_decision(pod, intent)
+    ci = ", ".join(f"{n} {c or 'unknown'}" for n, c in facts["ci"])
+    lines = [heading(LABEL, repo, facts), "", f"- Verdict: **{facts['verdict']}**", f"- CI at review time: {ci}"]
+    blockers = []
+    for b in facts["blockers"]:
+        text = f"`{b['category']}` {b['severity']}" + (f" on {b['criterion']}" if b["criterion"] else "") \
+            + (f" at `{b['location']}`" if b["location"] else "")
+        text += (f", defect `{b['defect']}`" if b["defect"] else "") + (f" (`{b['id']}`)" if b["id"] else "")
+        blockers.append(text + (", external impediment" if b["external"] else ""))
+    lines += [f"- Blockers ({len(blockers)}):"] + [f"  - {b}" for b in blockers] if blockers else ["- Blockers: none"]
+    if facts["prior"]:
+        lines += ["- Prior blockers:"] + [f"  - `{p['id']}` {p['status']}" + (f", defect `{p['defect']}`"
+                                                                              if p["defect"] else "")
+                                          for p in facts["prior"]]
+    if facts["deferred"]:
+        lines.append("- Deferred:")
+        for d in facts["deferred"]:
+            issue = read_json(ctl(pod) / "outbox" / f"issue-{d['issue']}.json", {}) or {}
+            url = issue.get("receipt") or ""
+            where = f"[issue]({url})" if re.fullmatch(rf"https://github\.com/{re.escape(repo)}/issues/\d+", url) \
+                else "issue delivered" if url else "issue queued, not created yet"
+            lines.append(f"  - `{d['category']}` {d['severity']}" + (f", defect `{d['defect']}`" if d["defect"] else "")
+                         + f": {where}")
+    if facts["pending"]:
+        lines += ["- Pending criteria:"] + [f"  - {c['id']}: {c['result']}" for c in facts["pending"]]
+    lines += ["", "Informational only: this is not a GitHub approval. The controller still gates the merge.",
+              marker(intent)]
+    return "\n".join(lines) + "\n"
+
+
+def render_decision(pod, intent: dict) -> str:
+    """A follow-up to a published review. It never restates the verdict as anything else."""
+    repo, facts = intent["repo"], intent["facts"]
+    original = read_json(ctl(pod) / "outbox" / f"comment-{intent['follows']}.json") or {}
+    url = original.get("receipt") or ""
+    if not re.fullmatch(rf"https://github\.com/{re.escape(repo)}/pull/{intent['source_pr']}#issuecomment-\d+", url):
+        raise Refused(f"publish the review comment {intent['follows']} first: the decision links to it")
+    lines = [heading(f"{LABEL} · decision", repo, facts), "",
+             f"Follows [the review of this commit]({url}). The original verdict {facts['verdict']} stands.", ""]
+    lines += [f"- {c}: manual check verified" for c in intent["verified"]]
+    lines += [f"- {c}: accepted as an exception, the check did not pass as specified" for c in intent["exceptions"]]
+    if intent.get("summary"):
+        lines.append(f"- Summary: {plain(intent['summary'])}")
+    lines += ["", "Recorded in the factory controller. No GitHub approval is recorded or implied.", marker(intent)]
+    return "\n".join(lines) + "\n"
+
+
+def pr_comments(pod, repo: str, number: int) -> list[dict]:
+    found: list[dict] = []
+    for page in range(1, 51):
+        batch = gh_json(pod, "api", f"repos/{repo}/issues/{number}/comments?per_page=100&page={page}")
+        if not isinstance(batch, list):
+            raise Refused("unreadable comment list")
+        found += batch
+        if len(batch) < 100:
+            return found
+    raise Refused("too many comments to check")
+
+
+def publish_comment(pod, key: str) -> int:
+    """Post one comment intent as the signed-in gh account, at most once."""
+    if not pod.policy["issues"]["publish_reviews"]:
+        raise Refused("review publication is off (local-only): the project owner enables it with "
+                      "issues.publish_reviews=true in .agentic-kit/policy.json")
+    path = ctl(pod) / "outbox" / f"comment-{key}.json"
+    intent = read_json(path) if SAFE_ID.fullmatch(key) else None
+    if not intent or intent.get("kind") != "comment":
+        raise Refused(f"no comment intent {key}")
+    if not intent.get("facts"):
+        raise Refused(f"intent {key} was saved before publication existed: it is not published")
+    if intent["receipt"] and not intent.get("comment_id"):
+        raise Refused(f"intent {key} has a receipt recorded by hand, not a confirmed GitHub comment: "
+                      "nothing was posted")
+    if intent["receipt"]:
+        result("PUBLISHED", intent=key, url=intent["receipt"], replay="true")
+        return 0
+    repo, number, head = intent["repo"], intent["source_pr"], intent["facts"]["head"]
+    t = pod.find(intent["ticket"])
+    st = load(pod, t)
+    res = next((r for r in st["reservations"] if r["id"] == intent["reservation"]), None)
+    stored = read_json(ctl(pod) / "evidence" / f"{intent['report']}.json")
+    if not res or (res["report"], res["head"]) != (intent["report"], head) or stored is None \
+            or sha(stored) != intent["report"] or (st["pr"]["repo"], st["pr"]["number"]) != (repo, number):
+        raise Refused(f"intent {key} does not match the saved review {intent['reservation']}: nothing was posted")
+    if intent["event"] != "review":
+        index = int(intent["event"][1:])
+        d = st["decisions"][index] if index < len(st["decisions"]) else {}
+        if (d.get("action"), d.get("reservation"), d.get("head"), d.get("definition"), d.get("exceptions", [])) \
+                != ("manual-verified", intent["reservation"], head, intent.get("definition"), intent["exceptions"]):
+            raise Refused(f"intent {key} has no recorded decision that matches it: nothing was posted")
+    delivery = intent.get("delivery") or {}
+    body = delivery.get("body") or render_comment(pod, intent)  # the text of the first attempt is kept
+    for text in (str(pod.main), str(pod.factory), str(Path.home())):
+        if text in body:
+            raise Refused("the comment would show a local path: nothing was posted")
+    if UNSAFE.search(body.replace(marker(intent), "")):
+        raise Refused("the comment would show a local path, credential or HTML comment: nothing was posted")
+    seen = gh_json(pod, "repo", "view", "--json", "nameWithOwner")["nameWithOwner"]
+    pr = view_pr(pod, number)
+    if seen != repo or pr.get("url") != f"https://github.com/{repo}/pull/{number}":
+        raise Refused(f"PR #{number} is not in the expected repository {repo}: nothing was posted")
+    if pr.get("headRefOid") != head:
+        raise Refused(f"the PR head moved from the reviewed {head[:9]} to {str(pr.get('headRefOid'))[:9]}: "
+                      "nothing was posted")
+    login = gh_json(pod, "api", "user").get("login")
+    author = delivery.get("author") or login
+    if not login or login != author:
+        raise Refused(f"expected author {author}, but gh is signed in as {login}: nothing was posted")
+    if not delivery:
+        intent["delivery"] = delivery = {"author": author, "body": body, "attempts": 0}
+        write_json(path, intent)
+    sign, prefix = marker(intent), f"https://github.com/{repo}/pull/{number}#issuecomment-"
+
+    def genuine(c) -> bool:
+        return isinstance(c, dict) and (c.get("user") or {}).get("login") == author \
+            and str(c.get("html_url") or "").startswith(prefix) and type(c.get("id")) is int
+
+    def reconcile():
+        """This event's comment by the expected author; None when there is none; a reason when unsure."""
+        try:
+            mine = [c for c in pr_comments(pod, repo, number)
+                    if sign in str(c.get("body") or "") and genuine(c)]  # others may copy the marker
+        except Refused:
+            return "the PR comments cannot be read"
+        if not mine:
+            return None
+        if len(mine) > 1 or str(mine[0].get("body")).strip() != body.strip():
+            return "a comment with this marker differs from the text that was sent"
+        return mine[0]
+
+    def pending(why: str) -> int:
+        result("PENDING", intent=key, reason=f"{why}: delivery not confirmed",
+               next=f"check PR #{number}, then pod.py outbox --publish {key}")
+        return EXIT_REFUSED
+
+    found, reconciled = reconcile(), "true"
+    if isinstance(found, str):
+        return pending(found)
+    if found is None and delivery["attempts"]:
+        # an earlier POST may have landed (a 502 does not prove otherwise): look, never resend
+        return pending("an earlier attempt may already exist on GitHub")
+    if found is None:
+        delivery.update(attempts=delivery["attempts"] + 1, last_attempt=stamp())
+        write_json(path, intent)  # an attempt is recorded before it is made
+        reconciled = "false"
+        fd, tmp = tempfile.mkstemp(dir=ctl(pod), suffix=".md")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        try:
+            found = gh_json(pod, "api", "-X", "POST", f"repos/{repo}/issues/{number}/comments", "-F", f"body=@{tmp}")
+        except Refused:
+            found = None
+        finally:
+            os.unlink(tmp)
+        if not (genuine(found) and sign in str(found.get("body"))):
+            found, reconciled = reconcile(), "true"  # the reply was lost or wrong: look, never resend
+            if not isinstance(found, dict):
+                return pending(found or "the comment was not found after sending")
+    intent.update(receipt=found["html_url"], comment_id=found["id"])
+    write_json(path, intent)
+    pod.log(intent["ticket"], f"published review comment {key}: {found['html_url']}")
+    result("PUBLISHED", intent=key, url=found["html_url"], id=found["id"], reconciled=reconciled)
+    return 0
+
+
 def cmd_outbox(args, pod) -> int:
     outbox = ctl(pod) / "outbox"
+    if getattr(args, "publish", None):
+        return publish_comment(pod, args.publish)
     if args.receipt:
         key, url = args.receipt
         for path in outbox.glob("*.json"):
