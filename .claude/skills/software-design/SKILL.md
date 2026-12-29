@@ -37,6 +37,12 @@ literature. Hard rules:
 - **Rule of Three**: don't extract an abstraction until the third
   occurrence. Twice is coincidence; duplication is cheaper than the wrong
   abstraction.
+- **DRY is about knowledge, not look-alike code**: when two callers must
+  agree on a business rule, reuse its one authoritative source from the second
+  caller on (project creation and rename sharing name validation). The Rule of
+  Three does not ask you to copy it. Similar-looking code that changes
+  independently can stay separate. No speculative abstraction and no
+  unrelated cleanup in the name of DRY.
 - **Seam rule — one implementation is a hypothetical seam, two make a real
   one.** Don't introduce an interface (port) for variation that doesn't
   exist. A single implementation still justifies an interface when:

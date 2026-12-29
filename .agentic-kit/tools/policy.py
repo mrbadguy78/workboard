@@ -268,14 +268,18 @@ def validate(data: object) -> dict:
         if name in seen:
             raise PolicyError(f"policy ci.required_checks lists '{name}' twice")
         seen.add(name)
-    issues = _keys(top["issues"], "issues", {"destination"}, {"destination"})
+    issues = _keys(top["issues"], "issues", {"destination", "publish_reviews"}, {"destination"})
     if issues["destination"] != "outbox":
         raise PolicyError("policy issues.destination must be 'outbox'")
+    # off by default: review summaries stay local until the project owner opts in
+    issues = {**issues, "publish_reviews": issues.get("publish_reviews", False)}
+    if type(issues["publish_reviews"]) is not bool:
+        raise PolicyError("policy issues.publish_reviews must be true or false")
     if "authority" in top:
         auth = _keys(top["authority"], "authority", {"approvers"}, {"approvers"})
         if not (isinstance(auth["approvers"], list) and all(isinstance(a, str) and a for a in auth["approvers"])):
             raise PolicyError("policy authority.approvers must be a list of GitHub logins")
-    return {**top, "review": review, "execution": execution}
+    return {**top, "review": review, "execution": execution, "issues": issues}
 
 
 def load(root: Path) -> dict:

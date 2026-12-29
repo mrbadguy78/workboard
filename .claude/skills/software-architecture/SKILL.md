@@ -95,6 +95,13 @@ silent fix in either direction.
 - **Observability**: the signals that show the design is working or
   failing in production (metrics, logs, traces, alerts).
 
+## Deployable services
+
+When a decision affects how a service is configured, built, released, run or
+scaled, consult
+[references/twelve-factor.md](references/twelve-factor.md). Apply it
+selectively; project constraints and existing conventions come first.
+
 ## Architecture reviews of an existing system
 
 - Start from where change actually happens: use version-control history to
