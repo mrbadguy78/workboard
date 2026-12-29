@@ -83,5 +83,12 @@ ids the spec defines, declared paths, dependencies, explicit risk, and
 permitted test selectors using the policy's runners. Docs, spikes and purely
 technical work may give `alternative_evidence` with a reason instead.
 
+**Acceptance**: prefer a reproducible automated check that the available tools
+can run. Persistence across a restart, keyboard use and visible focus, for
+example, can often be tested in a headless browser. Name a human check only
+when no available tool can decide the criterion. State in the ticket what the
+person checks and why it cannot be automated. Never drop or replace a manual
+check that the approved spec requires.
+
 Set no state fields: the controller owns them and rejects them. Stop when
 every ticket is ready. You get one plan and at most one revision.
