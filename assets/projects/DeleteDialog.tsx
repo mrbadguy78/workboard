@@ -3,7 +3,8 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 type Props = {
   ref: RefObject<HTMLDialogElement | null>;
   name: string;
-  failed: boolean;
+  /** Why the last attempt did not delete; empty when there is nothing to say. */
+  error: string;
   isPending: () => boolean;
   onConfirm: () => void;
   /** The dialog closed with no delete under way: Cancel or Escape. */
@@ -11,7 +12,7 @@ type Props = {
 };
 
 /** The modal confirmation of a delete. Mounting it opens it. */
-export function DeleteDialog({ ref, name, failed, isPending, onConfirm, onCancelled }: Props) {
+export function DeleteDialog({ ref, name, error, isPending, onConfirm, onCancelled }: Props) {
   const cancel = useRef<HTMLButtonElement>(null);
 
   function open() {
@@ -38,7 +39,7 @@ export function DeleteDialog({ ref, name, failed, isPending, onConfirm, onCancel
       }}
     >
       <p id="delete-question">{`Delete project "${name}"? This cannot be undone.`}</p>
-      {failed && <p role="alert">Could not delete the project. Try again.</p>}
+      {error && <p role="alert">{error}</p>}
       <button type="button" onClick={onConfirm}>
         Delete
       </button>{' '}

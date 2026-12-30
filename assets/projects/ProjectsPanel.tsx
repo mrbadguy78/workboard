@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { createProject, deleteProject, listProjects, renameProject, type CreateResult, type Project } from './api';
 import { DeleteDialog } from './DeleteDialog';
+import { GONE } from './ProjectPage';
 import { RenameForm, renameFieldId } from './RenameForm';
+import { projectLinkId, projectPath, RouteLink, type Navigate } from './routing';
 
 type LoadState = 'loading' | 'ready' | 'failed';
 type Feedback = { text: string; rejected: boolean };
@@ -12,7 +14,7 @@ const WRAP = { overflowWrap: 'anywhere' } as const;
 // Spacing by margin: a text node would become part of the row's text.
 const ROW_BUTTON = { marginInlineStart: '0.5em' } as const;
 
-const GONE = 'This project no longer exists.';
+const DELETE_FAILED = 'Could not delete the project. Try again.';
 const RENAME_ERRORS = {
   name_required: 'Enter a project name.',
   name_taken: 'A project with this name already exists.',
@@ -20,7 +22,7 @@ const RENAME_ERRORS = {
 } as const;
 
 type Renaming = { id: number; error: string };
-type Deleting = { project: Project; failed: boolean };
+type Deleting = { project: Project; error: string };
 
 const rowButtonId = (action: 'rename' | 'delete', id: number) => `${action}-project-${id}`;
 
@@ -42,7 +44,13 @@ function feedbackFor(result: CreateResult): Feedback {
   }
 }
 
-export function ProjectsPanel() {
+type Props = {
+  navigate: Navigate;
+  /** The project whose page was just left: its name gets the focus. */
+  returnTo: string | null;
+};
+
+export function ProjectsPanel({ navigate, returnTo }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [name, setName] = useState('');
@@ -76,6 +84,11 @@ export function ProjectsPanel() {
       current = false;
     };
   }, []);
+
+  // Once, when the list has loaded: a project no longer listed gets no focus.
+  useEffect(() => {
+    if (loadState === 'ready' && returnTo !== null) document.getElementById(projectLinkId(returnTo))?.focus();
+  }, [loadState, returnTo]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -150,7 +163,7 @@ export function ProjectsPanel() {
     if (actionPending.current) return;
     cancellable.current = true;
     setRenaming(null);
-    setDeleting({ project, failed: false });
+    setDeleting({ project, error: '' });
   }
 
   function cancelDelete(id: number) {
@@ -162,12 +175,17 @@ export function ProjectsPanel() {
   async function confirmDelete(project: Project) {
     if (actionPending.current) return;
     actionPending.current = true;
-    setDeleting({ project, failed: false });
+    // Cleared first, so that a repeated error is announced again.
+    setDeleting({ project, error: '' });
     const result = await deleteProject(project.id);
     actionPending.current = false;
 
     if (result.kind === 'failed') {
-      setDeleting({ project, failed: true });
+      setDeleting({ project, error: DELETE_FAILED });
+      return;
+    }
+    if (result.kind === 'not_empty') {
+      setDeleting({ project, error: `Project "${project.name}" has issues and cannot be deleted.` });
       return;
     }
     cancellable.current = false;
@@ -210,7 +228,9 @@ export function ProjectsPanel() {
                 />
               ) : (
                 <>
-                  {project.name}
+                  <RouteLink id={projectLinkId(project.id)} to={projectPath(project.id)} navigate={navigate}>
+                    {project.name}
+                  </RouteLink>
                   <input
                     type="button"
                     id={rowButtonId('rename', project.id)}
@@ -237,7 +257,7 @@ export function ProjectsPanel() {
         <DeleteDialog
           ref={dialog}
           name={deleting.project.name}
-          failed={deleting.failed}
+          error={deleting.error}
           isPending={() => actionPending.current}
           onConfirm={() => void confirmDelete(deleting.project)}
           onCancelled={() => cancelDelete(deleting.project.id)}

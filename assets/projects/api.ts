@@ -15,7 +15,21 @@ export type RenameResult =
   | { kind: 'not_found' }
   | { kind: 'failed' };
 
-export type DeleteResult = { kind: 'deleted' } | { kind: 'not_found' } | { kind: 'failed' };
+export type DeleteResult = { kind: 'deleted' } | { kind: 'not_found' } | { kind: 'not_empty' } | { kind: 'failed' };
+
+export type Issue = { id: number; title: string };
+
+export type IssueListResult =
+  | { kind: 'ok'; project: Project; issues: Issue[] }
+  | { kind: 'not_found' }
+  | { kind: 'failed' };
+
+export type CreateIssueResult =
+  | { kind: 'created'; issue: Issue }
+  | { kind: 'title_required' }
+  | { kind: 'title_too_long' }
+  | { kind: 'not_found' }
+  | { kind: 'failed' };
 
 const FAILED = { kind: 'failed' } as const;
 
@@ -23,6 +37,12 @@ function isProject(value: unknown): value is Project {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
   return typeof candidate.id === 'number' && typeof candidate.name === 'string';
+}
+
+function isIssue(value: unknown): value is Issue {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.id === 'number' && typeof candidate.title === 'string';
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -108,7 +128,52 @@ export async function deleteProject(id: number): Promise<DeleteResult> {
     });
     if (response.status === 204) return { kind: 'deleted' };
     const code = errorCode(await readJson(response));
-    return response.status === 404 && code === 'not_found' ? { kind: 'not_found' } : FAILED;
+    if (response.status === 404 && code === 'not_found') return { kind: 'not_found' };
+    if (response.status === 409 && code === 'project_not_empty') return { kind: 'not_empty' };
+    return FAILED;
+  } catch {
+    return FAILED;
+  }
+}
+
+/** The id is the address segment, digits only; the server decides whether it exists. Never rejects. */
+export async function listIssues(projectId: string): Promise<IssueListResult> {
+  try {
+    const response = await fetch(`/api/projects/${projectId}/issues`, { headers: { Accept: 'application/json' } });
+    const body = await readJson(response);
+    if (response.status === 404 && errorCode(body) === 'not_found') return { kind: 'not_found' };
+    const { project, issues } = (body ?? {}) as { project?: unknown; issues?: unknown };
+    if (response.status !== 200 || !isProject(project) || !Array.isArray(issues) || !issues.every(isIssue)) {
+      return FAILED;
+    }
+    return {
+      kind: 'ok',
+      project: { id: project.id, name: project.name },
+      issues: issues.map(({ id, title }) => ({ id, title })),
+    };
+  } catch {
+    return FAILED;
+  }
+}
+
+/** Sends the raw value: the server alone trims and validates. Never rejects. */
+export async function createIssue(projectId: number, title: string): Promise<CreateIssueResult> {
+  try {
+    const response = await fetch(`/api/projects/${projectId}/issues`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ title }),
+    });
+    const body = await readJson(response);
+    if (response.status === 201) {
+      const issue = (body as { issue?: unknown } | null)?.issue;
+      return isIssue(issue) ? { kind: 'created', issue: { id: issue.id, title: issue.title } } : FAILED;
+    }
+    const code = errorCode(body);
+    if (response.status === 422 && code === 'title_required') return { kind: 'title_required' };
+    if (response.status === 422 && code === 'title_too_long') return { kind: 'title_too_long' };
+    if (response.status === 404 && code === 'not_found') return { kind: 'not_found' };
+    return FAILED;
   } catch {
     return FAILED;
   }
