@@ -109,6 +109,41 @@ final class ProjectApiUnavailableTest extends WebTestCase
         $this->assertNothingInternalLeaks((string) $client->getResponse()->getContent());
     }
 
+    #[DataProvider('unreachableDatabases')]
+    public function testIssueListAnswersWithAFixedUnavailableError(string $url): void
+    {
+        $client = $this->clientWithDatabase($url);
+        $client->request('GET', '/api/projects/1/issues');
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(
+            ['error' => ['code' => 'unavailable', 'message' => 'Could not load the issues. Try again.']],
+            json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR),
+        );
+        $this->assertNothingInternalLeaks((string) $client->getResponse()->getContent());
+    }
+
+    #[DataProvider('unreachableDatabases')]
+    public function testIssueCreateAnswersWithAFixedUnavailableError(string $url): void
+    {
+        $client = $this->clientWithDatabase($url);
+        $client->request(
+            'POST',
+            '/api/projects/1/issues',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            '{"title": "Fix login"}',
+        );
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(
+            ['error' => ['code' => 'unavailable', 'message' => 'Could not save the issue. Try again.']],
+            json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR),
+        );
+        $this->assertNothingInternalLeaks((string) $client->getResponse()->getContent());
+    }
+
     /**
      * The controller answers its own database failures, so the listener's
      * fallbacks are driven directly: no request above reaches them.

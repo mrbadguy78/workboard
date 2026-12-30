@@ -22,7 +22,7 @@ final class ProjectApiTest extends WebTestCase
     protected function setUp(): void
     {
         $this->client = static::createClient();
-        $this->connection()->executeStatement('TRUNCATE TABLE project RESTART IDENTITY');
+        $this->connection()->executeStatement('TRUNCATE TABLE issue, project RESTART IDENTITY');
     }
 
     public function testListIsEmptyWhenNothingIsStored(): void

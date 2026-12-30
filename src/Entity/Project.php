@@ -67,7 +67,7 @@ class Project
      */
     private static function nameAndKey(string $rawName): array
     {
-        $trimmed = preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $rawName);
+        $trimmed = SurroundingWhitespace::trim($rawName);
         if (null === $trimmed) {
             throw new \InvalidArgumentException('The project name is not valid UTF-8.');
         }
