@@ -32,6 +32,12 @@ Later (candidate follow-ups, not planned):
 ## Requirements
 - R-1: <what the product must do; each is covered by acceptance criteria>
 
+## Design
+<Leave out for backend-only work. The existing screen whose approved pattern is
+reused, or the approved design: [prototype](design/index.html),
+[notes](design/README.md). The dispatcher adds that link before approval,
+and a few observable visual requirements to the acceptance criteria.>
+
 ## Glossary
 | Term | Meaning in this project | Not to be confused with |
 |---|---|---|

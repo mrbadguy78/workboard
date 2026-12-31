@@ -30,6 +30,7 @@ RULES = {
     "platform-engineer": [(STATUS, STATUS_LABEL)],
     "planner": [(STATUS, STATUS_LABEL)],
     "product": [(STATUS, STATUS_LABEL)],
+    "product-designer": [(STATUS, STATUS_LABEL)],
     "integrator": [(r"^Result:\s*(PASS|FAIL|CONFLICT|CANNOT_RUN)\b",
                     "a 'Result: PASS | FAIL | CONFLICT | CANNOT_RUN' line")],
     "reviewer": [(r"^# Review:", "the '# Review: <task>' heading"),

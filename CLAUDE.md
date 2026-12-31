@@ -20,7 +20,8 @@ Commands and fresh-worktree setup are in `ENVIRONMENT.md`.
   work around it, reset a budget or retry an escalation on your own.
 - Roles: `product`, `planner`, `implementer` (a fresh one with a repair
   brief fixes), `reviewer`; `spec-critic` only for ambiguous or high-risk
-  specifications; `platform-engineer` for environment failures.
+  specifications; `product-designer` only for new or substantially changed UI;
+  `platform-engineer` for environment failures.
 - Agents run only the ticket's focused tests. CI runs the full suite on
   every PR update. No code review before CI passes on a ready PR.
 - Never push, merge or edit the policy, CI or protected paths.

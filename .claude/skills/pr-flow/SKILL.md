@@ -17,7 +17,8 @@ budgets, reason and next permitted action.
 
 Four routine roles: Product, Planner, Implementer, Reviewer. A Fixer is a
 fresh Implementer with a repair brief. Spec Critic only for an ambiguous or
-high-risk specification. Platform Engineer for environment failures, in
+high-risk specification. Product Designer only for new UI (see "Design" under
+Define). Platform Engineer for environment failures, in
 separate owner-controlled maintenance: `submit` refuses environment, CI and
 protected paths. The PR review is the only review.
 
@@ -47,8 +48,37 @@ what it returned or wrote. If you cannot tell, ask the user.
 2. Ask the user every material question in one batch. Reserve once more for
    the revision. If blocking ambiguity remains, give the user the exact
    missing information and stop. Do not invent requirements.
-3. The user approves what to build. Commit the PRD, then
-   `pod.py approve-spec <path>` (only with the user's yes).
+3. The user approves what to build, together with the prototype if there is
+   one (see Design). Commit the PRD, then `pod.py approve-spec <path>` (only
+   with the user's yes).
+
+### Design (optional, between steps 2 and 3)
+
+Only for a new identity, a substantial redesign or an unfamiliar interaction,
+or when the user asks for one. Backend-only work gets no design. A screen with
+an approved pattern reuses it directly: name that screen in the PRD.
+
+- If `docs/work/<slug>/design/` already has `index.html` and `README.md`,
+  reuse them: do not start the Designer again. If only one is there, ask the
+  user.
+- Otherwise start Product Designer once. Give it the PRD draft, the current
+  screens or source, the relevant user tasks, the constraints and any existing
+  identity. This is your own convention: no `plan-reserve`, no controller
+  record.
+- Before step 3, add a few observable visual requirements from the design to
+  the PRD's numbered acceptance criteria, yourself: no extra Product dispatch
+  or approval step. For example: at 360 CSS px a long issue title wraps, the
+  create action stays visible and the page does not scroll horizontally.
+  Taste is not a criterion.
+- Show the user the prototype's path, its open choices and what is unverified
+  in step 3, with the PRD. Only explicit feedback starts one consolidated
+  revision (`Revision: 1` in the README means it is used). If choices are
+  still open after it, or the Designer returns BLOCKED or QUESTION, give them
+  to the user and stop.
+- Link the selected design in the PRD's Design section before `approve-spec`,
+  and commit `index.html` and `README.md` in the same commit as the PRD. A
+  reused screen with no new design files needs none of this.
+  A later change to the design needs the user's approval again.
 
 ## 2. Plan (one plan, at most one revision)
 
@@ -92,6 +122,14 @@ will have to merge it.
 | merge says the branch is behind | `sync <ID> --worker <id>`, have that worker rerun the ticket's tests, `submit`; CI and review repeat |
 | queued, or cleanup pending | `finish <ID>` once GitHub reports MERGED |
 | blocked or awaiting-human | give the user the reason and the decision asked for; stop |
+
+If a claimed ticket's `touches` names the design folder, its worktree may
+start from `origin/main` without the approved design. Before you start the
+Implementer, which may not write `docs/work/`, take the committed files, not
+the working copy. In the main checkout, `git log -1 --format=%H -- <spec>`
+prints the approval commit. Then, if the worktree's files differ:
+`git -C <worktree> checkout <commit> -- docs/work/<slug>/design` and commit
+them as `Add approved design`. They ship in that ticket's PR.
 
 `claim`, `fix` and `sync` print `worker`, `attempt` and `deadline`. Act on
 every outcome of that worker:
