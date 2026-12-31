@@ -86,6 +86,13 @@ when no available tool can decide the criterion. State in the ticket what the
 person checks and why it cannot be automated. Never drop or replace a manual
 check that the approved spec requires.
 
+**UI tickets**: a ticket that adds or changes a screen gets `ui-ux-design` in
+`skills`. In `read_first`, name the approved screen it reuses or the two files
+of the design that the spec links. The first UI `feature` ticket also lists
+`docs/work/<slug>/design` in `touches`, so its PR carries the design; other
+tickets that need the design depend on it. Backend tickets get no design
+files and no `ui-ux-design`.
+
 **Merge authority**: `pod.py merge` accepts a ticket with `risk: high` or
 `security_trigger: true` only after an approving GitHub review by a login in
 the policy's `authority.approvers` other than the PR author. Name these

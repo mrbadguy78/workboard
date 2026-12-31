@@ -262,6 +262,7 @@ ROLE_POLICY = {
     "spec-critic": {"allow": []},
     "integrator": {"allow": []},
     "product": {"allow": ["docs/work/**/prd.md", "docs/work/**/research/**"]},
+    "product-designer": {"allow": ["docs/work/*/design/index.html", "docs/work/*/design/README.md"]},
     "planner": {"allow": ["docs/work/**/brief.md", "docs/work/**/tasks.yaml", "docs/work/**/spikes/**",
                           "docs/adr/**"], "spike_branches": True},
     "platform-engineer": {"deny": ["docs/work/**", "docs/adr/**", "docs/agents/**", *KIT_FILES],
