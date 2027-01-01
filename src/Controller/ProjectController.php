@@ -32,12 +32,17 @@ final class ProjectController
     public function list(): JsonResponse
     {
         try {
-            $projects = $this->projects->findAllNewestFirst();
+            $rows = $this->projects->findAllNewestFirstWithIssueCount();
         } catch (DbalException) {
             return self::error(503, 'unavailable', 'Could not load the projects. Try again.');
         }
 
-        return new JsonResponse(['projects' => array_map(self::view(...), $projects)]);
+        return new JsonResponse([
+            'projects' => array_map(
+                static fn (array $row): array => self::view($row['project']) + ['issueCount' => $row['issueCount']],
+                $rows,
+            ),
+        ]);
     }
 
     #[Route('/api/projects', name: 'projects_create', methods: ['POST'])]

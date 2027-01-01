@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entity\Issue;
 use App\Entity\Project;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -14,10 +15,28 @@ class ProjectRepository extends ServiceEntityRepository
         parent::__construct($registry, Project::class);
     }
 
-    /** @return list<Project> newest first */
-    public function findAllNewestFirst(): array
+    /**
+     * Every project with the number of its issues, newest first, read by one
+     * grouped query whatever the number of projects.
+     *
+     * @return list<array{project: Project, issueCount: int}>
+     */
+    public function findAllNewestFirstWithIssueCount(): array
     {
-        return $this->findBy([], ['id' => 'DESC']);
+        /** @var list<array{project: Project, issueCount: int|string}> $rows */
+        $rows = $this->getEntityManager()
+            ->createQuery(
+                'SELECT p AS project, COUNT(i.id) AS issueCount '
+                .'FROM '.Project::class.' p '
+                .'LEFT JOIN '.Issue::class.' i WITH i.project = p '
+                .'GROUP BY p ORDER BY p.id DESC',
+            )
+            ->getResult();
+
+        return array_map(
+            static fn (array $row): array => ['project' => $row['project'], 'issueCount' => (int) $row['issueCount']],
+            $rows,
+        );
     }
 
     /**
