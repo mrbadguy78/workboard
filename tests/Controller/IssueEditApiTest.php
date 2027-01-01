@@ -204,7 +204,8 @@ final class IssueEditApiTest extends WebTestCase
         self::assertResponseStatusCodeSame(400);
         self::assertSame($before, $this->storedRows());
 
-        $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ORIGIN' => 'http://attacker.example'];
+        // The host is given again: a relative address takes it from the request before.
+        $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_HOST' => 'localhost', 'HTTP_ORIGIN' => 'http://attacker.example'];
         $this->client->request('PATCH', '/api/projects/1/issues/2', [], [], $server, '{"title": "Changed"}');
         self::assertResponseStatusCodeSame(200);
         self::assertFalse($this->client->getResponse()->headers->has('Access-Control-Allow-Origin'));
