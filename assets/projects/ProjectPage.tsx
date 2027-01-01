@@ -97,6 +97,8 @@ export function ProjectPage({
   const collapseButton = useRef<HTMLButtonElement>(null);
   // The field or picker of the open form that had the focus last.
   const lastField = useRef<HTMLElement | null>(null);
+  // The wait before "saved" is announced.
+  const announcement = useRef<ReturnType<typeof setTimeout>>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const newIssue = useRef<HTMLButtonElement>(null);
@@ -214,6 +216,7 @@ export function ProjectPage({
   }
 
   function openCreate() {
+    clearTimeout(announcement.current);
     setValues(EMPTY_VALUES);
     setFeedback((current) => (current.saved ? NO_FEEDBACK : current));
     open({ kind: 'create' });
@@ -225,6 +228,7 @@ export function ProjectPage({
   }
 
   function openEdit(issue: Issue) {
+    clearTimeout(announcement.current);
     setValues(valuesOf(issue));
     setFeedback(NO_FEEDBACK);
     open({ kind: 'edit', id: issue.id });
@@ -269,7 +273,11 @@ export function ProjectPage({
   function finishEdit(issue: Issue) {
     setFeedback(NO_FEEDBACK);
     closeEdit(issue.id);
-    setTimeout(() => setFeedback({ text: `Issue ${issue.identifier} saved.`, saved: true }), ANNOUNCE_AFTER_MS);
+    clearTimeout(announcement.current);
+    announcement.current = setTimeout(
+      () => setFeedback({ text: `Issue ${issue.identifier} saved.`, saved: true }),
+      ANNOUNCE_AFTER_MS,
+    );
   }
 
   async function save(projectId: number, issue: Issue) {

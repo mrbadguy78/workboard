@@ -475,6 +475,19 @@ describe('AC-9 edit an issue', () => {
 
     expect(status().textContent).toBe('');
   });
+
+  test('says nothing about a save in a form that opens before it was announced', async () => {
+    await open();
+    await edit();
+    await save();
+
+    await activate(editButton());
+    // Longer than the wait before the announcement.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+
+    expect(editForm().contains(status())).toBe(true);
+    expect(status().textContent).toBe('');
+  });
 });
 
 describe('AC-11 two tabs, and things that are gone', () => {

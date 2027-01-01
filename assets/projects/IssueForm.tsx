@@ -87,7 +87,7 @@ export function IssueForm(props: Props) {
         id="issue-description"
         ref={props.descriptionRef}
         className="field"
-        rows={3}
+        rows={2}
         value={values.description}
         readOnly={busy}
         onChange={(event) => props.onChange({ ...values, description: event.target.value })}
