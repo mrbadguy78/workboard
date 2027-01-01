@@ -1,0 +1,59 @@
+import { useEffect, useRef } from 'react';
+import type { ListedProject } from '../projects/api';
+import { projectPath, RouteLink, type Navigate } from '../projects/routing';
+import type { ListPhase } from '../projects/useProjects';
+import { PlusIcon, ProjectIcon } from './icons';
+
+type Props = {
+  projects: ListedProject[];
+  phase: ListPhase;
+  /** The open project, on a project page. */
+  openId: number | null;
+  navigate: Navigate;
+  onAdd: () => void;
+};
+
+/** The floating dock: every project, newest first, and the "+" that starts a new one. */
+export function Dock({ projects, phase, openId, navigate, onAdd }: Props) {
+  const list = useRef<HTMLUListElement>(null);
+
+  // Keep the open project in view by scrolling the dock's own list, never the page.
+  useEffect(() => {
+    const strip = list.current;
+    const link = strip?.querySelector<HTMLElement>('[aria-current]');
+    if (!strip || !link) return;
+    const start = link.offsetLeft - strip.offsetLeft;
+    const end = start + link.offsetWidth;
+    if (start < strip.scrollLeft) strip.scrollLeft = start - 8;
+    else if (end > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = end - strip.clientWidth + 8;
+  }, [openId, projects]);
+
+  return (
+    <>
+      <div className="fade" aria-hidden="true" />
+      <nav className="dock" aria-label="Projects">
+        {phase === 'failed' && <span className="dock-note">Projects unavailable</span>}
+        {projects.length > 0 && (
+          <ul ref={list}>
+            {projects.map((project) => (
+              <li key={project.id}>
+                <RouteLink
+                  to={projectPath(project.id)}
+                  title={project.name}
+                  current={project.id === openId}
+                  navigate={navigate}
+                >
+                  <ProjectIcon id={project.id} />
+                  <span>{project.name}</span>
+                </RouteLink>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button type="button" className="add" aria-label="New project" title="New project" onClick={onAdd}>
+          <PlusIcon />
+        </button>
+      </nav>
+    </>
+  );
+}

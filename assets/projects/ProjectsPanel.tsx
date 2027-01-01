@@ -1,18 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { createProject, deleteProject, listProjects, renameProject, type CreateResult, type Project } from './api';
+import { CreateSheet } from '../shell/CreateSheet';
+import { DotsIcon, PlusIcon, ProjectIcon } from '../shell/icons';
+import { MenuButton } from '../shell/Menu';
+import { createProject, deleteProject, renameProject, type CreateResult, type ListedProject } from './api';
 import { DeleteDialog } from './DeleteDialog';
 import { GONE } from './ProjectPage';
 import { RenameForm, renameFieldId } from './RenameForm';
 import { projectLinkId, projectPath, RouteLink, type Navigate } from './routing';
+import type { ProjectStore } from './useProjects';
 
-type LoadState = 'loading' | 'ready' | 'failed';
 type Feedback = { text: string; rejected: boolean };
 
 const NO_FEEDBACK: Feedback = { text: '', rejected: false };
 const WRAP = { overflowWrap: 'anywhere' } as const;
-// Spacing by margin: a text node would become part of the row's text.
-const ROW_BUTTON = { marginInlineStart: '0.5em' } as const;
 
 const DELETE_FAILED = 'Could not delete the project. Try again.';
 const RENAME_ERRORS = {
@@ -22,13 +23,15 @@ const RENAME_ERRORS = {
 } as const;
 
 type Renaming = { id: number; error: string };
-type Deleting = { project: Project; error: string };
+type Deleting = { project: ListedProject; error: string };
 
-const rowButtonId = (action: 'rename' | 'delete', id: number) => `${action}-project-${id}`;
+const menuButtonId = (id: number) => `project-menu-${id}`;
 
-function focusRowButton(action: 'rename' | 'delete', id: number) {
-  document.getElementById(rowButtonId(action, id))?.focus();
+function focusMenuButton(id: number) {
+  document.getElementById(menuButtonId(id))?.focus();
 }
+
+export const plural = (count: number) => `${count} ${count === 1 ? 'issue' : 'issues'}`;
 
 // Fixed texts only: nothing the server sends is shown.
 function feedbackFor(result: CreateResult): Feedback {
@@ -46,16 +49,21 @@ function feedbackFor(result: CreateResult): Feedback {
 
 type Props = {
   navigate: Navigate;
+  store: ProjectStore;
   /** The project whose page was just left: its name gets the focus. */
   returnTo: string | null;
+  /** Counts the requests to open the create form, from the dock's "+". Zero: none. */
+  createRequest: number;
 };
 
-export function ProjectsPanel({ navigate, returnTo }: Props) {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loadState, setLoadState] = useState<LoadState>('loading');
+/** The overview: the projects as one active sheet and flat rows, and the form that creates a project. */
+export function ProjectsPanel({ navigate, store, returnTo, createRequest }: Props) {
+  const { projects, phase } = store;
+  const [formOpen, setFormOpen] = useState(createRequest > 0);
   const [name, setName] = useState('');
   const [feedback, setFeedback] = useState<Feedback>(NO_FEEDBACK);
   const field = useRef<HTMLInputElement>(null);
+  const newProject = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
   const [renaming, setRenaming] = useState<Renaming | null>(null);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
@@ -64,42 +72,54 @@ export function ProjectsPanel({ navigate, returnTo }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // False once a delete is settled, so that closing the dialog is no cancel.
   const cancellable = useRef(false);
+  const handledRequest = useRef(createRequest);
 
+  // The sheet is the project opened last, otherwise the first; while the form is open, the form is.
+  const sheetId = formOpen ? null : (projects.find((project) => project.id === store.lastOpened) ?? projects[0])?.id;
+
+  // Once, when the list is known: a project no longer listed gets no focus.
   useEffect(() => {
-    let current = true;
-    void listProjects().then((result) => {
-      if (!current) return;
-      if (result.kind === 'failed') {
-        setLoadState('failed');
-        return;
-      }
-      // A project created while the list was loading is already in state.
-      setProjects((created) => [
-        ...created.filter((project) => !result.projects.some((loaded) => loaded.id === project.id)),
-        ...result.projects,
-      ]);
-      setLoadState('ready');
+    if (phase === 'ready' && returnTo !== null && createRequest === 0) {
+      document.getElementById(projectLinkId(returnTo))?.focus();
+    }
+  }, [phase, returnTo]);
+
+  /** "New project" and the dock's "+": open the form, or focus its field. Nothing while a rename or delete is pending. */
+  function requestForm() {
+    if (actionPending.current) return;
+    if (formOpen) {
+      field.current?.focus();
+      return;
+    }
+    setRenaming(null);
+    setFormOpen(true);
+  }
+
+  // A new request from the dock is the only trigger.
+  useEffect(() => {
+    if (createRequest === handledRequest.current) return;
+    handledRequest.current = createRequest;
+    if (createRequest > 0) requestForm();
+  }, [createRequest]);
+
+  function closeForm() {
+    flushSync(() => {
+      setFormOpen(false);
+      setName('');
+      // A rejection is about the text that is gone; any other message stays.
+      setFeedback((current) => (current.rejected ? NO_FEEDBACK : current));
     });
-    return () => {
-      current = false;
-    };
-  }, []);
+    newProject.current?.focus();
+  }
 
-  // Once, when the list has loaded: a project no longer listed gets no focus.
-  useEffect(() => {
-    if (loadState === 'ready' && returnTo !== null) document.getElementById(projectLinkId(returnTo))?.focus();
-  }, [loadState, returnTo]);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (pending.current) return;
     pending.current = true;
     try {
       const result = await createProject(name);
       setFeedback(feedbackFor(result));
       if (result.kind === 'created') {
-        const created = result.project;
-        setProjects((current) => [created, ...current.filter((project) => project.id !== created.id)]);
+        store.add(result.project);
         setName('');
       }
     } finally {
@@ -113,10 +133,10 @@ export function ProjectsPanel({ navigate, returnTo }: Props) {
     flushSync(() => {
       setRenaming(null);
       setDeleting(null);
-      setProjects((current) => current.filter((project) => project.id !== id));
+      store.remove(id);
       setFeedback({ text, rejected: false });
     });
-    field.current?.focus();
+    (formOpen ? field.current : newProject.current)?.focus();
   }
 
   function openRename(id: number) {
@@ -127,10 +147,10 @@ export function ProjectsPanel({ navigate, returnTo }: Props) {
   function cancelRename(id: number) {
     if (actionPending.current) return;
     flushSync(() => setRenaming(null));
-    focusRowButton('rename', id);
+    focusMenuButton(id);
   }
 
-  async function saveRename(project: Project, value: string) {
+  async function saveRename(project: ListedProject, value: string) {
     if (actionPending.current) return;
     actionPending.current = true;
     const { id } = project;
@@ -144,10 +164,10 @@ export function ProjectsPanel({ navigate, returnTo }: Props) {
         const { name: newName } = result.project;
         flushSync(() => {
           setRenaming(null);
-          setProjects((current) => current.map((other) => (other.id === id ? result.project : other)));
+          store.rename(result.project);
           setFeedback({ text: `Project "${project.name}" renamed to "${newName}".`, rejected: false });
         });
-        focusRowButton('rename', id);
+        focusMenuButton(id);
         return;
       }
       case 'not_found':
@@ -159,7 +179,7 @@ export function ProjectsPanel({ navigate, returnTo }: Props) {
     }
   }
 
-  function openDelete(project: Project) {
+  function openDelete(project: ListedProject) {
     if (actionPending.current) return;
     cancellable.current = true;
     setRenaming(null);
@@ -169,10 +189,10 @@ export function ProjectsPanel({ navigate, returnTo }: Props) {
   function cancelDelete(id: number) {
     if (!cancellable.current) return;
     setDeleting(null);
-    focusRowButton('delete', id);
+    focusMenuButton(id);
   }
 
-  async function confirmDelete(project: Project) {
+  async function confirmDelete(project: ListedProject) {
     if (actionPending.current) return;
     actionPending.current = true;
     // Cleared first, so that a repeated error is announced again.
@@ -194,63 +214,103 @@ export function ProjectsPanel({ navigate, returnTo }: Props) {
   }
 
   return (
-    <section>
-      <form onSubmit={submit}>
-        <label htmlFor="project-name">Project name</label>{' '}
-        <input
-          id="project-name"
-          ref={field}
-          type="text"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          aria-describedby="project-feedback"
-          aria-invalid={feedback.rejected ? 'true' : undefined}
-        />{' '}
-        <button type="submit">Create project</button>
-        <p id="project-feedback" role="status" style={WRAP}>
+    <section className="projects">
+      <div className="bar">
+        <h2>Projects</h2>
+        {!formOpen && (
+          <button type="button" ref={newProject} className="go" onClick={requestForm}>
+            <PlusIcon />
+            New project
+          </button>
+        )}
+      </div>
+      {!formOpen && (
+        <p
+          id="project-feedback"
+          role="status"
+          className="msg note"
+          data-rejected={feedback.rejected ? 'true' : undefined}
+          style={WRAP}
+        >
           {feedback.text}
         </p>
-      </form>
-      {loadState === 'loading' && <p>Loading projects…</p>}
-      {loadState === 'failed' && <p>Could not load the projects. Reload the page to try again.</p>}
-      {loadState === 'ready' && projects.length === 0 && <p>No projects yet.</p>}
+      )}
+      {phase === 'loading' && projects.length === 0 && <p className="note">Loading projects…</p>}
+      {phase === 'failed' && <p className="note">Could not load the projects. Reload the page to try again.</p>}
+      {phase === 'ready' && projects.length === 0 && <p className="empty">No projects yet.</p>}
+      {formOpen && (
+        <div className="shelf new">
+          <div className="open new">
+            <CreateSheet
+              heading="New project"
+              fieldLabel="Project name"
+              submitLabel="Create project"
+              fieldId="project-name"
+              messageId="project-feedback"
+              fieldRef={field}
+              value={name}
+              onChange={setName}
+              onSubmit={() => void submit()}
+              onClose={closeForm}
+              isPending={() => pending.current}
+              message={feedback.text}
+              rejected={feedback.rejected}
+            />
+          </div>
+        </div>
+      )}
       {projects.length > 0 && (
-        <ul aria-label="Projects">
-          {projects.map((project) => (
-            <li key={project.id} style={WRAP}>
-              {renaming?.id === project.id ? (
-                <RenameForm
-                  id={project.id}
-                  name={project.name}
-                  error={renaming.error}
-                  onSave={(value) => void saveRename(project, value)}
-                  onCancel={() => cancelRename(project.id)}
-                />
-              ) : (
-                <>
-                  <RouteLink id={projectLinkId(project.id)} to={projectPath(project.id)} navigate={navigate}>
-                    {project.name}
-                  </RouteLink>
-                  <input
-                    type="button"
-                    id={rowButtonId('rename', project.id)}
-                    value="Rename"
-                    aria-label={`Rename ${project.name}`}
-                    style={ROW_BUTTON}
-                    onClick={() => openRename(project.id)}
-                  />
-                  <input
-                    type="button"
-                    id={rowButtonId('delete', project.id)}
-                    value="Delete"
-                    aria-label={`Delete ${project.name}`}
-                    style={ROW_BUTTON}
-                    onClick={() => openDelete(project)}
-                  />
-                </>
-              )}
-            </li>
-          ))}
+        <ul className="shelf" aria-label="Projects">
+          {projects.map((project) => {
+            const active = project.id === sheetId;
+            const renamingThis = renaming?.id === project.id;
+            return (
+              <li
+                key={project.id}
+                className={active ? 'open' : 'line'}
+                data-active={active ? 'true' : undefined}
+                style={WRAP}
+              >
+                <div className={active ? 'sheet proj entry' : 'pline entry'}>
+                  <ProjectIcon id={project.id} className={active ? 'on' : undefined} />
+                  {renamingThis ? (
+                    <RenameForm
+                      id={project.id}
+                      name={project.name}
+                      error={renaming.error}
+                      onSave={(value) => void saveRename(project, value)}
+                      onCancel={() => cancelRename(project.id)}
+                    />
+                  ) : (
+                    <RouteLink
+                      id={projectLinkId(project.id)}
+                      className="name"
+                      to={projectPath(project.id)}
+                      navigate={navigate}
+                    >
+                      {project.name}
+                    </RouteLink>
+                  )}
+                  <p className="count" data-count>
+                    {plural(project.issueCount)}
+                  </p>
+                  {!renamingThis && (
+                    <MenuButton
+                      buttonId={menuButtonId(project.id)}
+                      buttonClassName="ic more"
+                      label={`More actions for ${project.name}`}
+                      items={[
+                        { label: 'Rename', onSelect: () => openRename(project.id) },
+                        { label: 'Delete', danger: true, onSelect: () => openDelete(project) },
+                      ]}
+                    >
+                      <DotsIcon />
+                    </MenuButton>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {deleting && (

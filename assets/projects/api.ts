@@ -1,6 +1,9 @@
 export type Project = { id: number; name: string };
 
-export type ListResult = { kind: 'ok'; projects: Project[] } | { kind: 'failed' };
+/** A project of the list, with the number of its issues. */
+export type ListedProject = Project & { issueCount: number };
+
+export type ListResult = { kind: 'ok'; projects: ListedProject[] } | { kind: 'failed' };
 
 export type CreateResult =
   | { kind: 'created'; project: Project }
@@ -39,6 +42,12 @@ function isProject(value: unknown): value is Project {
   return typeof candidate.id === 'number' && typeof candidate.name === 'string';
 }
 
+function isListed(value: unknown): value is ListedProject {
+  if (!isProject(value)) return false;
+  const count = (value as Record<string, unknown>).issueCount;
+  return typeof count === 'number' && Number.isInteger(count) && count >= 0;
+}
+
 function isIssue(value: unknown): value is Issue {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
@@ -67,8 +76,8 @@ export async function listProjects(): Promise<ListResult> {
     const response = await fetch('/api/projects', { headers: { Accept: 'application/json' } });
     const body = await readJson(response);
     const projects = (body as { projects?: unknown } | null)?.projects;
-    if (!response.ok || !Array.isArray(projects) || !projects.every(isProject)) return FAILED;
-    return { kind: 'ok', projects: projects.map(({ id, name }) => ({ id, name })) };
+    if (!response.ok || !Array.isArray(projects) || !projects.every(isListed)) return FAILED;
+    return { kind: 'ok', projects: projects.map(({ id, name, issueCount }) => ({ id, name, issueCount })) };
   } catch {
     return FAILED;
   }
