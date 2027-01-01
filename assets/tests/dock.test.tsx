@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { App } from '../App';
 import {
   activate,
@@ -103,6 +103,24 @@ describe('AC-8 the dock lists every project on every page', () => {
     await activate(dockLink('Gamma'));
 
     expect(scroll).not.toHaveBeenCalled();
+  });
+
+  test('brings the open project into view by scrolling the dock list itself', async () => {
+    // jsdom has no layout: give the dock list a narrow window and the open link a place beyond it.
+    const rect = (left: number, width: number) =>
+      ({ left, width, right: left + width, top: 0, bottom: 0, height: 0, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.tagName === 'UL') return rect(0, 300);
+      return this.getAttribute('aria-current') === 'page' ? rect(900, 100) : rect(0, 0);
+    });
+    Object.defineProperty(HTMLUListElement.prototype, 'clientWidth', { configurable: true, get: () => 300 });
+    fakeServer({ projects: [ALPHA, BETA, GAMMA] });
+
+    await openAt('/projects/1');
+
+    const list = within(dock()).getByRole('list') as HTMLUListElement;
+    expect(list.scrollLeft).toBe(708);
+    delete (HTMLUListElement.prototype as { clientWidth?: number }).clientWidth;
   });
 
   test('shows a created, a renamed and a deleted project at once', async () => {

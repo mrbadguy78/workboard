@@ -22,9 +22,11 @@ export function Dock({ projects, phase, openId, navigate, onAdd }: Props) {
     const strip = list.current;
     const link = strip?.querySelector<HTMLElement>('[aria-current]');
     if (!strip || !link) return;
-    const start = link.offsetLeft - strip.offsetLeft;
-    const end = start + link.offsetWidth;
-    if (start < strip.scrollLeft) strip.scrollLeft = start - 8;
+    const where = strip.getBoundingClientRect();
+    const at = link.getBoundingClientRect();
+    const start = at.left - where.left + strip.scrollLeft;
+    const end = start + at.width;
+    if (start < strip.scrollLeft) strip.scrollLeft = Math.max(0, start - 8);
     else if (end > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = end - strip.clientWidth + 8;
   }, [openId, projects]);
 

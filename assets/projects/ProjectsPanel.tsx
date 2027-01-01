@@ -235,9 +235,6 @@ export function ProjectsPanel({ navigate, store, returnTo, createRequest }: Prop
           {feedback.text}
         </p>
       )}
-      {phase === 'loading' && projects.length === 0 && <p className="note">Loading projects…</p>}
-      {phase === 'failed' && <p className="note">Could not load the projects. Reload the page to try again.</p>}
-      {phase === 'ready' && projects.length === 0 && <p className="empty">No projects yet.</p>}
       {formOpen && (
         <div className="shelf new">
           <div className="open new">
@@ -259,6 +256,9 @@ export function ProjectsPanel({ navigate, store, returnTo, createRequest }: Prop
           </div>
         </div>
       )}
+      {phase === 'loading' && projects.length === 0 && <p className="note">Loading projects…</p>}
+      {phase === 'failed' && <p className="note">Could not load the projects. Reload the page to try again.</p>}
+      {phase === 'ready' && projects.length === 0 && <p className="empty">No projects yet.</p>}
       {projects.length > 0 && (
         <ul className="shelf" aria-label="Projects">
           {projects.map((project) => {
