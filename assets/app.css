@@ -82,7 +82,7 @@ main { padding-bottom: 14rem; }
 .bar h2 span { min-width: 0; }
 .bar h2 .i { font-size: 4.7rem; margin: .1rem 0 0 -.3rem; }
 .bar h2 .on, .on { color: var(--orange); }
-.page .bar { min-height: 14rem; align-items: flex-end; }
+.page .bar { min-height: 14rem; align-items: flex-end; padding-bottom: 2.5rem; }
 .page .bar .go { margin-bottom: 1.2rem; }
 .page .list .open.new { margin-top: 0; }
 .titles { flex: 1; min-width: 0; padding: 1rem 0 .6rem; }
