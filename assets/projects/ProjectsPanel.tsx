@@ -8,7 +8,7 @@ import { DeleteDialog } from './DeleteDialog';
 import { GONE } from './ProjectPage';
 import { RenameForm, renameFieldId } from './RenameForm';
 import { projectLinkId, projectPath, RouteLink, type Navigate } from './routing';
-import type { ProjectStore } from './useProjects';
+import { activeProjectId, type ProjectStore } from './useProjects';
 
 type Feedback = { text: string; rejected: boolean };
 
@@ -54,10 +54,12 @@ type Props = {
   returnTo: string | null;
   /** Counts the requests to open the create form, from the dock's "+". Zero: none. */
   createRequest: number;
+  /** Tells the page whether the create form is open: then no project is active. */
+  onFormOpen: (open: boolean) => void;
 };
 
 /** The overview: the projects as one active sheet and flat rows, and the form that creates a project. */
-export function ProjectsPanel({ navigate, store, returnTo, createRequest }: Props) {
+export function ProjectsPanel({ navigate, store, returnTo, createRequest, onFormOpen }: Props) {
   const { projects, phase } = store;
   const [formOpen, setFormOpen] = useState(createRequest > 0);
   const [name, setName] = useState('');
@@ -75,7 +77,12 @@ export function ProjectsPanel({ navigate, store, returnTo, createRequest }: Prop
   const handledRequest = useRef(createRequest);
 
   // The sheet is the project opened last, otherwise the first; while the form is open, the form is.
-  const sheetId = formOpen ? null : (projects.find((project) => project.id === store.lastOpened) ?? projects[0])?.id;
+  const sheetId = formOpen ? null : activeProjectId(projects, store.lastOpened);
+
+  useEffect(() => {
+    onFormOpen(formOpen);
+    return () => onFormOpen(false);
+  }, [formOpen]);
 
   // Once, when the list is known: a project no longer listed gets no focus.
   useEffect(() => {

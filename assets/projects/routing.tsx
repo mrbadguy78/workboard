@@ -17,13 +17,14 @@ type Props = {
   className?: string;
   title?: string;
   current?: boolean;
+  active?: boolean;
   to: string;
   navigate: Navigate;
   children: ReactNode;
 };
 
 /** A real link that changes the page in place on a plain primary click. */
-export function RouteLink({ id, className, title, current, to, navigate, children }: Props) {
+export function RouteLink({ id, className, title, current, active, to, navigate, children }: Props) {
   function open(event: MouseEvent<HTMLAnchorElement>) {
     // Anything else, such as opening in a new tab, is the browser's.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -32,7 +33,7 @@ export function RouteLink({ id, className, title, current, to, navigate, childre
   }
 
   return (
-    <a id={id} className={className} title={title} aria-current={current ? 'page' : undefined} href={to} onClick={open}>
+    <a id={id} className={className} title={title} aria-current={current ? 'page' : undefined} data-active={active ? 'true' : undefined} href={to} onClick={open}>
       {children}
     </a>
   );

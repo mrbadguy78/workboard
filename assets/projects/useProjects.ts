@@ -43,6 +43,11 @@ function storeLastOpened(id: number) {
   }
 }
 
+/** The project of the overview's active sheet: the one opened last, otherwise the first. */
+export function activeProjectId(projects: ListedProject[], lastOpened: number | null): number | null {
+  return (projects.find((project) => project.id === lastOpened) ?? projects[0])?.id ?? null;
+}
+
 type Change = { at: number; gone: boolean };
 
 /**

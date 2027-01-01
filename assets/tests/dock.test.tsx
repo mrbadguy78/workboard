@@ -14,10 +14,12 @@ import {
   fakeServer,
   held,
   json,
+  LAST_PROJECT_KEY,
   newProjectButton,
   openAt,
   openIssueForm,
   openProjectForm,
+  overviewList,
   polyfillDialog,
   projectNameField,
   resetBrowser,
@@ -63,6 +65,56 @@ describe('AC-8 the dock lists every project on every page', () => {
     expect(dockNames()).toEqual(['Gamma', 'Beta', 'Alpha']);
     expect(current()).toEqual(['Beta']);
     expect(within(dock()).getAllByRole('link', { current: 'page' })).toHaveLength(1);
+  });
+
+  describe('the active project on the overview', () => {
+    // The dock shows the project of the overview's active sheet in orange: data-active, never aria-current.
+    const active = () =>
+      within(dock())
+        .queryAllByRole('link')
+        .filter((link) => link.getAttribute('data-active') === 'true')
+        .map((link) => link.textContent);
+
+    test('is the first project when none was opened, and has no aria-current', async () => {
+      fakeServer({ projects: [ALPHA, BETA, GAMMA] });
+
+      await openAt('/');
+
+      expect(active()).toEqual(['Gamma']);
+      expect(current()).toEqual([]);
+    });
+
+    test('is the project opened last, the same one as the sheet', async () => {
+      localStorage.setItem(LAST_PROJECT_KEY, '1');
+      fakeServer({ projects: [ALPHA, BETA, GAMMA] });
+
+      await openAt('/');
+
+      expect(active()).toEqual(['Alpha']);
+      expect(within(overviewList()).getAllByRole('listitem').filter((item) => item.dataset.active === 'true')).toHaveLength(1);
+      expect(rowLink('Alpha').closest('li')!.dataset.active).toBe('true');
+      expect(current()).toEqual([]);
+    });
+
+    test('is none while the create form is open, and the sheet comes back when it closes', async () => {
+      fakeServer({ projects: [ALPHA, BETA] });
+      await openAt('/');
+
+      await openProjectForm();
+      expect(active()).toEqual([]);
+
+      await activate(screen.getByRole('button', { name: 'Close' }));
+      expect(active()).toEqual(['Beta']);
+    });
+
+    test('is not marked on a project page, where aria-current marks the open project', async () => {
+      fakeServer({ projects: [ALPHA, BETA] });
+
+      await openAt('/projects/1');
+
+      expect(active()).toEqual([]);
+      expect(current()).toEqual(['Alpha']);
+    });
   });
 
   test('opens a project at its own address, moves the mark, and the browser Back returns', async () => {

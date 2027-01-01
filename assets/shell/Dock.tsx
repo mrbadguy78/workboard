@@ -9,12 +9,14 @@ type Props = {
   phase: ListPhase;
   /** The open project, on a project page. */
   openId: number | null;
+  /** On the overview, the project of the active sheet: shown in orange, not marked as the current page. */
+  activeId: number | null;
   navigate: Navigate;
   onAdd: () => void;
 };
 
 /** The floating dock: every project, newest first, and the "+" that starts a new one. */
-export function Dock({ projects, phase, openId, navigate, onAdd }: Props) {
+export function Dock({ projects, phase, openId, activeId, navigate, onAdd }: Props) {
   const list = useRef<HTMLUListElement>(null);
 
   // Keep the open project in view by scrolling the dock's own list, never the page.
@@ -43,6 +45,7 @@ export function Dock({ projects, phase, openId, navigate, onAdd }: Props) {
                   to={projectPath(project.id)}
                   title={project.name}
                   current={project.id === openId}
+                  active={project.id === activeId}
                   navigate={navigate}
                 >
                   <ProjectIcon id={project.id} />
