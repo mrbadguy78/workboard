@@ -40,9 +40,8 @@ class ProjectRepository extends ServiceEntityRepository
     }
 
     /**
-     * A reference to the project with this id. No query; an unknown id fails at
-     * flush with
-     * {@see \Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException}.
+     * A reference to the project with this id. No query;
+     * {@see IssueRepository::add()} finds out whether it is stored.
      */
     public function reference(int $id): Project
     {
@@ -50,15 +49,21 @@ class ProjectRepository extends ServiceEntityRepository
     }
 
     /**
-     * Inserts the project. The unique constraint on the name key is the only
-     * duplicate check (ADR 0001): a duplicate raises
+     * Inserts the project with a prefix no other one has. Creates wait for each
+     * other on the table lock, which does not block readers, so a unique
+     * violation still means the name: its constraint is the only duplicate
+     * check (ADR 0001), and a duplicate raises
      * {@see \Doctrine\DBAL\Exception\UniqueConstraintViolationException}.
      */
     public function add(Project $project): void
     {
         $entityManager = $this->getEntityManager();
-        $entityManager->persist($project);
-        $entityManager->flush();
+        $entityManager->wrapInTransaction(static function () use ($entityManager, $project): void {
+            $connection = $entityManager->getConnection();
+            $connection->executeStatement('LOCK TABLE project IN SHARE ROW EXCLUSIVE MODE');
+            $project->assignPrefix($connection->fetchFirstColumn('SELECT prefix FROM project'));
+            $entityManager->persist($project);
+        });
     }
 
     /**

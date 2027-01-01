@@ -6,7 +6,9 @@ use App\Entity\BlankIssueTitle;
 use App\Entity\BlankProjectName;
 use App\Entity\Issue;
 use App\Entity\Project;
+use App\Entity\TooLongIssueDescription;
 use App\Entity\TooLongIssueTitle;
+use App\Entity\UnknownIssueType;
 use App\Repository\IssueRepository;
 use App\Repository\ProjectRepository;
 use Doctrine\DBAL\Exception as DbalException;
@@ -21,6 +23,8 @@ final class ProjectController
 {
     /** The id column is a PostgreSQL integer. */
     private const MAX_ID = 2147483647;
+
+    private const INVALID_ISSUE = 'The request body must be a JSON object; "title", "type" and "description" must be text, and an edit needs at least one of them.';
 
     public function __construct(
         private readonly ProjectRepository $projects,
@@ -147,9 +151,13 @@ final class ProjectController
             return self::error(415, 'unsupported_media_type', 'Send the request as application/json.');
         }
 
-        $title = self::textFrom($request->getContent(), 'title');
-        if (null === $title) {
+        $body = self::objectFrom($request->getContent());
+        if (!self::isText($body['title'] ?? null)) {
             return self::error(400, 'invalid_request', 'The request body must be a JSON object with a text "title".');
+        }
+        $values = self::issueValuesIn($body);
+        if (null === $values) {
+            return self::error(400, 'invalid_request', self::INVALID_ISSUE);
         }
 
         $projectId = self::identifier($id);
@@ -157,22 +165,57 @@ final class ProjectController
             return self::notFound();
         }
 
-        // The project is not read first: the foreign key rejects an unknown
-        // one, also one deleted while this request runs.
+        // The values are checked here, before any database work.
         try {
-            $issue = new Issue($this->projects->reference($projectId), $title);
-            $this->issues->add($issue);
-        } catch (BlankIssueTitle) {
-            return self::error(422, 'title_required', 'Enter an issue title.');
-        } catch (TooLongIssueTitle) {
-            return self::error(422, 'title_too_long', 'Use at most 255 characters for the issue title.');
-        } catch (ForeignKeyConstraintViolationException) {
-            return self::notFound();
+            $issue = new Issue($this->projects->reference($projectId), ...$values);
+            if (!$this->issues->add($issue)) {
+                return self::notFound();
+            }
+        } catch (BlankIssueTitle|TooLongIssueTitle|UnknownIssueType|TooLongIssueDescription $refused) {
+            return self::refusedIssueValue($refused);
         } catch (DbalException) {
             return self::error(503, 'unavailable', 'Could not save the issue. Try again.');
         }
 
         return new JsonResponse(['issue' => self::issueView($issue)], 201);
+    }
+
+    // No requirements on the ids, as for a project.
+    #[Route('/api/projects/{id}/issues/{issueId}', name: 'issues_edit', methods: ['PATCH'])]
+    public function editIssue(string $id, string $issueId, Request $request): JsonResponse
+    {
+        if ('application/json' !== self::mediaType($request)) {
+            return self::error(415, 'unsupported_media_type', 'Send the request as application/json.');
+        }
+
+        $values = self::issueValuesIn(self::objectFrom($request->getContent()));
+        if (null === $values || [] === $values) {
+            return self::error(400, 'invalid_request', self::INVALID_ISSUE);
+        }
+
+        $projectNumber = self::identifier($id);
+        $issueNumber = self::identifier($issueId);
+        if (null === $projectNumber || null === $issueNumber) {
+            return self::issueNotFound();
+        }
+
+        try {
+            // Checked before the issue is looked up; edit() applies the rules again.
+            Issue::values(...$values);
+
+            $issue = $this->issues->findInProject($issueNumber, $projectNumber);
+            if (null === $issue) {
+                return self::issueNotFound();
+            }
+            $issue->edit(...$values);
+            $this->issues->saveChanges();
+        } catch (BlankIssueTitle|TooLongIssueTitle|UnknownIssueType|TooLongIssueDescription $refused) {
+            return self::refusedIssueValue($refused);
+        } catch (DbalException) {
+            return self::error(503, 'unavailable', 'Could not save the issue. Try again.');
+        }
+
+        return new JsonResponse(['issue' => self::issueView($issue)]);
     }
 
     /** Anything but the id of a stored project gives null. */
@@ -183,7 +226,7 @@ final class ProjectController
         return null === $projectId ? null : $this->projects->find($projectId);
     }
 
-    /** The id in the address, or null when no project can have it. */
+    /** The id in the address, or null when no stored row can have it. */
     private static function identifier(string $id): ?int
     {
         if (1 !== preg_match('/^[1-9][0-9]*\z/', $id) || (int) $id > self::MAX_ID) {
@@ -203,18 +246,51 @@ final class ProjectController
     /** The text field of a JSON object body, or null when the body is not acceptable. */
     private static function textFrom(string $body, string $field): ?string
     {
+        $value = self::objectFrom($body)[$field] ?? null;
+
+        return self::isText($value) ? $value : null;
+    }
+
+    /** @return array<mixed> the decoded JSON object; empty when the body is none */
+    private static function objectFrom(string $body): array
+    {
         try {
             $data = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
-            return null;
+            return [];
         }
 
+        return \is_array($data) ? $data : [];
+    }
+
+    /** @phpstan-assert-if-true string $value */
+    private static function isText(mixed $value): bool
+    {
         // PostgreSQL text cannot store U+0000.
-        if (!\is_array($data) || !isset($data[$field]) || !\is_string($data[$field]) || str_contains($data[$field], "\0")) {
-            return null;
+        return \is_string($value) && !str_contains($value, "\0");
+    }
+
+    /**
+     * The values of an issue that the body holds; other fields are ignored.
+     *
+     * @param array<mixed> $body
+     *
+     * @return array{title?: string, type?: string, description?: string}|null null when one of them is not text, also when it is null
+     */
+    private static function issueValuesIn(array $body): ?array
+    {
+        $values = [];
+        foreach (['title', 'type', 'description'] as $field) {
+            if (!\array_key_exists($field, $body)) {
+                continue;
+            }
+            if (!self::isText($body[$field])) {
+                return null;
+            }
+            $values[$field] = $body[$field];
         }
 
-        return $data[$field];
+        return $values;
     }
 
     /** @return array{id: int|null, name: string} */
@@ -223,15 +299,38 @@ final class ProjectController
         return ['id' => $project->getId(), 'name' => $project->getName()];
     }
 
-    /** @return array{id: int|null, title: string} */
+    /** @return array{id: int|null, title: string, identifier: string, type: string, description: string|null} */
     private static function issueView(Issue $issue): array
     {
-        return ['id' => $issue->getId(), 'title' => $issue->getTitle()];
+        return [
+            'id' => $issue->getId(),
+            'title' => $issue->getTitle(),
+            'identifier' => $issue->getIdentifier(),
+            'type' => $issue->getType()->value,
+            'description' => $issue->getDescription(),
+        ];
     }
 
     private static function notFound(): JsonResponse
     {
         return self::error(404, 'not_found', 'The project does not exist.');
+    }
+
+    private static function issueNotFound(): JsonResponse
+    {
+        return self::error(404, 'not_found', 'The issue does not exist.');
+    }
+
+    private static function refusedIssueValue(BlankIssueTitle|TooLongIssueTitle|UnknownIssueType|TooLongIssueDescription $refused): JsonResponse
+    {
+        [$code, $message] = match ($refused::class) {
+            BlankIssueTitle::class => ['title_required', 'Enter an issue title.'],
+            TooLongIssueTitle::class => ['title_too_long', 'Use at most 255 characters for the issue title.'],
+            UnknownIssueType::class => ['type_unknown', 'Choose the type epic, story, task or bug.'],
+            TooLongIssueDescription::class => ['description_too_long', 'Use at most 10,000 characters for the description.'],
+        };
+
+        return self::error(422, $code, $message);
     }
 
     private static function error(int $status, string $code, string $message): JsonResponse

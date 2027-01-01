@@ -144,6 +144,27 @@ final class ProjectApiUnavailableTest extends WebTestCase
         $this->assertNothingInternalLeaks((string) $client->getResponse()->getContent());
     }
 
+    #[DataProvider('unreachableDatabases')]
+    public function testIssueEditAnswersWithAFixedUnavailableError(string $url): void
+    {
+        $client = $this->clientWithDatabase($url);
+        $client->request(
+            'PATCH',
+            '/api/projects/1/issues/1',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            '{"title": "Fix login"}',
+        );
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(
+            ['error' => ['code' => 'unavailable', 'message' => 'Could not save the issue. Try again.']],
+            json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR),
+        );
+        $this->assertNothingInternalLeaks((string) $client->getResponse()->getContent());
+    }
+
     /**
      * The controller answers its own database failures, so the listener's
      * fallbacks are driven directly: no request above reaches them.

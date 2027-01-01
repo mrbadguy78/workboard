@@ -11,6 +11,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(repositoryClass: \App\Repository\ProjectRepository::class)]
 #[ORM\Table(name: 'project')]
 #[ORM\UniqueConstraint(name: 'uniq_project_name_key', columns: ['name_key'])]
+#[ORM\UniqueConstraint(name: 'uniq_project_prefix', columns: ['prefix'])]
 class Project
 {
     #[ORM\Id]
@@ -23,6 +24,17 @@ class Project
 
     #[ORM\Column(name: 'name_key', length: 64)]
     private string $nameKey;
+
+    /** Set when the project is stored, and permanent: a rename keeps it. */
+    #[ORM\Column(length: 16, updatable: false)]
+    private ?string $prefix = null;
+
+    /**
+     * The highest issue number given out. Only the statement in
+     * {@see \App\Repository\IssueRepository::add()} changes it.
+     */
+    #[ORM\Column(insertable: false, updatable: false, options: ['default' => 0])]
+    private int $lastIssueNumber = 0;
 
     /**
      * @param string $rawName the name as entered; leading and trailing Unicode
@@ -48,6 +60,21 @@ class Project
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    /**
+     * For the repository that stores the project.
+     *
+     * @param list<string> $taken every prefix in use
+     */
+    public function assignPrefix(array $taken): void
+    {
+        $this->prefix = ProjectPrefix::for($this->name, $taken);
+    }
+
+    public function getPrefix(): ?string
+    {
+        return $this->prefix;
     }
 
     public function getName(): string

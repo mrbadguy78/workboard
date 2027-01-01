@@ -263,9 +263,45 @@ final class ProjectApiTest extends WebTestCase
         $this->expectException(UniqueConstraintViolationException::class);
 
         $this->connection()->executeStatement(
-            'INSERT INTO project (name, name_key) VALUES (:name, :key)',
-            ['name' => 'Other', 'key' => $key],
+            'INSERT INTO project (name, name_key, prefix) VALUES (:name, :key, :prefix)',
+            ['name' => 'Other', 'key' => $key, 'prefix' => 'ZZ'],
         );
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function firstIdentifiers(): iterable
+    {
+        yield 'two words' => ['Feed reader', 'FR-1'];
+        yield 'one word' => ['Workboard', 'WO-1'];
+        yield 'hyphen' => ['Mobile-app', 'MA-1'];
+        yield 'apostrophe' => ["Bob's App", 'BA-1'];
+        yield 'digit' => ['7', '7-1'];
+        yield 'accent' => ['Élan vital', 'ÉV-1'];
+        yield 'another script' => ['日本語', '日本-1'];
+        yield 'emoji' => ['🚀', 'P-1'];
+    }
+
+    /** AC-2 */
+    #[DataProvider('firstIdentifiers')]
+    public function testFirstIssueOfANewProjectCarriesItsPrefix(string $name, string $identifier): void
+    {
+        $this->post($name);
+        $this->postIssue(1, 'First');
+
+        self::assertSame($identifier, $this->json()['issue']['identifier'] ?? null);
+    }
+
+    /** AC-2 */
+    public function testTakenPrefixesGetTheNextFreeNumber(): void
+    {
+        $this->post('Feed reader');
+        $this->post('Fast rail');
+        $this->post('Free range');
+        self::assertSame(['project' => ['id' => 3, 'name' => 'Free range']], $this->json());
+
+        $this->postIssue(3, 'First');
+
+        self::assertSame('FR3-1', $this->json()['issue']['identifier'] ?? null);
     }
 
     /** @return iterable<string, array{string}> */

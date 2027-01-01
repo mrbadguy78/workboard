@@ -26,6 +26,15 @@ final class IssueApiTest extends WebTestCase
     private const INVALID = [
         'error' => ['code' => 'invalid_request', 'message' => 'The request body must be a JSON object with a text "title".'],
     ];
+    private const TYPE_UNKNOWN = [
+        'error' => ['code' => 'type_unknown', 'message' => 'Choose the type epic, story, task or bug.'],
+    ];
+    private const DESCRIPTION_TOO_LONG = [
+        'error' => ['code' => 'description_too_long', 'message' => 'Use at most 10,000 characters for the description.'],
+    ];
+    private const INVALID_FIELDS = [
+        'error' => ['code' => 'invalid_request', 'message' => 'The request body must be a JSON object; "title", "type" and "description" must be text, and an edit needs at least one of them.'],
+    ];
     private const NOT_EMPTY = [
         'error' => ['code' => 'project_not_empty', 'message' => 'The project has issues and cannot be deleted.'],
     ];
@@ -71,11 +80,15 @@ final class IssueApiTest extends WebTestCase
         $this->create('1', 'Fix login');
 
         self::assertResponseStatusCodeSame(201);
-        self::assertSame(['issue' => ['id' => 1, 'title' => 'Fix login']], $this->json());
-        self::assertSame([['id' => 1, 'project_id' => 1, 'title' => 'Fix login']], $this->storedRows());
+        $issue = ['id' => 1, 'title' => 'Fix login', 'identifier' => 'AL-1', 'type' => 'task', 'description' => null];
+        self::assertSame(['issue' => $issue], $this->json());
+        self::assertSame(
+            [['id' => 1, 'project_id' => 1, 'title' => 'Fix login', 'number' => 1, 'type' => 'task', 'description' => null]],
+            $this->storedRows(),
+        );
 
         $this->list('1');
-        self::assertSame([['id' => 1, 'title' => 'Fix login']], $this->json()['issues']);
+        self::assertSame([$issue], $this->json()['issues']);
     }
 
     /** @return iterable<string, array{string, string}> */
@@ -96,7 +109,10 @@ final class IssueApiTest extends WebTestCase
         $this->create('1', $input);
 
         self::assertResponseStatusCodeSame(201);
-        self::assertSame(['issue' => ['id' => 1, 'title' => $stored]], $this->json());
+        self::assertSame(
+            ['issue' => ['id' => 1, 'title' => $stored, 'identifier' => 'AL-1', 'type' => 'task', 'description' => null]],
+            $this->json(),
+        );
         self::assertSame([$stored], array_column($this->storedRows(), 'title'));
     }
 
@@ -246,7 +262,7 @@ final class IssueApiTest extends WebTestCase
     {
         $this->expectException(ForeignKeyConstraintViolationException::class);
 
-        $this->connection()->executeStatement("INSERT INTO issue (project_id, title) VALUES (3, 'orphan')");
+        $this->connection()->executeStatement("INSERT INTO issue (project_id, number, type, title) VALUES (3, 1, 'task', 'orphan')");
     }
 
     public function testDatabaseRefusesToDeleteANonemptyProject(): void
@@ -281,6 +297,178 @@ final class IssueApiTest extends WebTestCase
         $this->client->request('POST', '/api/projects/1/issues', [], [], $origin + ['CONTENT_TYPE' => 'application/json'], '{"title": "Fix login"}');
         self::assertResponseStatusCodeSame(201);
         self::assertFalse($this->client->getResponse()->headers->has('Access-Control-Allow-Origin'));
+    }
+
+    /** AC-3: identifiers survive a rename, and the old name gets another prefix. */
+    public function testRenamedProjectKeepsItsIdentifiers(): void
+    {
+        $this->create('1', 'Write docs');
+        $this->create('1', 'Fix login');
+
+        $this->client->request('PATCH', '/api/projects/1', [], [], ['CONTENT_TYPE' => 'application/json'], '{"name": "News"}');
+        self::assertSame(['project' => ['id' => 1, 'name' => 'News']], $this->json());
+        $this->create('1', 'Later');
+
+        $this->list('1');
+        self::assertSame(['AL-3', 'AL-2', 'AL-1'], array_column($this->json()['issues'], 'identifier'));
+
+        $this->client->request('POST', '/api/projects', [], [], ['CONTENT_TYPE' => 'application/json'], '{"name": "Alpha"}');
+        self::assertResponseStatusCodeSame(201);
+        $this->create('3', 'First');
+        self::assertSame('AL2-1', $this->json()['issue']['identifier']);
+    }
+
+    public function testEachProjectNumbersItsOwnIssues(): void
+    {
+        $this->create('1', 'A');
+        $this->create('2', 'B');
+
+        self::assertSame('BE-1', $this->json()['issue']['identifier']);
+        self::assertSame(2, $this->json()['issue']['id']);
+    }
+
+    /** AC-3: newest first is highest number first, whatever the ids say. */
+    public function testIssuesAreListedHighestNumberFirst(): void
+    {
+        $this->create('1', 'A');
+        $this->create('1', 'B');
+        $this->connection()->executeStatement('UPDATE issue SET number = 10 WHERE id = 1');
+
+        $this->list('1');
+
+        self::assertSame(['A', 'B'], array_column($this->json()['issues'], 'title'));
+    }
+
+    /** AC-3: after a rejected create the next number is still higher. */
+    public function testNumberAfterARejectedCreateIsHigherThanEveryEarlierOne(): void
+    {
+        $this->create('1', 'A');
+        $this->create('1', ' ');
+        self::assertResponseStatusCodeSame(422);
+
+        $this->create('1', 'B');
+
+        self::assertGreaterThan(1, (int) substr($this->json()['issue']['identifier'], 3));
+    }
+
+    /** AC-3: a create that fails while saving stores nothing. */
+    public function testNumberAfterACreateThatCouldNotBeSavedIsHigherThanEveryEarlierOne(): void
+    {
+        $this->create('1', 'A');
+        $this->connection()->executeStatement("ALTER TABLE issue ADD CONSTRAINT refuse_for_test CHECK (title <> 'refused')");
+        try {
+            $this->assertRejected(
+                503,
+                ['error' => ['code' => 'unavailable', 'message' => 'Could not save the issue. Try again.']],
+                fn () => $this->create('1', 'refused'),
+            );
+        } finally {
+            $this->connection()->executeStatement('ALTER TABLE issue DROP CONSTRAINT refuse_for_test');
+        }
+
+        $this->create('1', 'B');
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertGreaterThan(1, (int) substr($this->json()['issue']['identifier'], 3));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function types(): iterable
+    {
+        yield 'epic' => ['epic'];
+        yield 'story' => ['story'];
+        yield 'task' => ['task'];
+        yield 'bug' => ['bug'];
+    }
+
+    #[DataProvider('types')]
+    public function testIssueIsCreatedWithItsTypeAndDescription(string $type): void
+    {
+        $this->send('1', json_encode(['title' => 'Fix login', 'type' => $type, 'description' => "One\nTwo"], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+        $issue = ['id' => 1, 'title' => 'Fix login', 'identifier' => 'AL-1', 'type' => $type, 'description' => "One\nTwo"];
+        self::assertSame(['issue' => $issue], $this->json());
+        $this->list('1');
+        self::assertSame([$issue], $this->json()['issues']);
+    }
+
+    /** @return iterable<string, array{string, ?string}> entered and stored */
+    public static function descriptions(): iterable
+    {
+        yield 'kept as entered' => ["  - a\n\n\tb  \n", "  - a\n\n\tb  \n"];
+        yield 'line endings unified' => ["a\r\nb\rc", "a\nb\nc"];
+        yield 'empty' => ['', null];
+        yield 'only whitespace' => [" \r\n\t", null];
+        yield '10,000 characters' => [str_repeat("\u{00E9}", 10000), str_repeat("\u{00E9}", 10000)];
+        yield 'markup' => ['<img src=x onerror=alert(1)>', '<img src=x onerror=alert(1)>'];
+        yield 'SQL fragment' => ["'); DROP TABLE issue;--", "'); DROP TABLE issue;--"];
+    }
+
+    /** AC-8 */
+    #[DataProvider('descriptions')]
+    public function testDescriptionIsStoredByTheRules(string $entered, ?string $stored): void
+    {
+        $this->send('1', json_encode(['title' => 'Fix login', 'description' => $entered], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame($stored, $this->json()['issue']['description']);
+        self::assertSame([$stored], array_column($this->storedRows(), 'description'));
+    }
+
+    /** @return iterable<string, array{array<string, string>, array<string, mixed>}> */
+    public static function rejectedValues(): iterable
+    {
+        yield 'another type' => [['title' => 'T', 'type' => 'feature'], self::TYPE_UNKNOWN];
+        yield 'type with a capital' => [['title' => 'T', 'type' => 'Task'], self::TYPE_UNKNOWN];
+        yield '10,001 characters' => [['title' => 'T', 'description' => str_repeat('a', 10001)], self::DESCRIPTION_TOO_LONG];
+        yield 'title first' => [['title' => ' ', 'type' => 'feature', 'description' => str_repeat('a', 10001)], self::TITLE_REQUIRED];
+        yield 'long title first' => [['title' => str_repeat('a', 256), 'type' => 'feature'], self::TITLE_TOO_LONG];
+        yield 'type before description' => [['title' => 'T', 'type' => 'feature', 'description' => str_repeat('a', 10001)], self::TYPE_UNKNOWN];
+    }
+
+    /**
+     * AC-12
+     *
+     * @param array<string, string> $values
+     * @param array<string, mixed>  $body
+     */
+    #[DataProvider('rejectedValues')]
+    public function testRejectedValueStoresNothing(array $values, array $body): void
+    {
+        $this->assertRejected(422, $body, fn () => $this->send('1', json_encode($values, JSON_THROW_ON_ERROR)));
+    }
+
+    public function testValuesAreValidatedBeforeTheProjectIsLookedUp(): void
+    {
+        $this->assertRejected(422, self::TYPE_UNKNOWN, fn () => $this->send('3', '{"title": "T", "type": "feature"}'));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function fieldsThatAreNotText(): iterable
+    {
+        yield 'type is a number' => ['{"title": "T", "type": 5}'];
+        yield 'type is null' => ['{"title": "T", "type": null}'];
+        yield 'type with U+0000' => ['{"title": "T", "type": "task\u0000"}'];
+        yield 'description is a list' => ['{"title": "T", "description": ["a"]}'];
+        yield 'description is null' => ['{"title": "T", "description": null}'];
+        yield 'description with U+0000' => ['{"title": "T", "description": "a\u0000b"}'];
+    }
+
+    /** AC-12 */
+    #[DataProvider('fieldsThatAreNotText')]
+    public function testFieldThatIsNotTextIsRejected(string $body): void
+    {
+        $this->assertRejected(400, self::INVALID_FIELDS, fn () => $this->send('1', $body));
+    }
+
+    public function testClientCannotChooseTheIdentifier(): void
+    {
+        $this->send('1', '{"title": "T", "identifier": "ZZ-9", "number": 9, "id": 99}');
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(1, $this->json()['issue']['id']);
+        self::assertSame('AL-1', $this->json()['issue']['identifier']);
     }
 
     /**
@@ -328,7 +516,7 @@ final class IssueApiTest extends WebTestCase
     /** @return list<array<string, mixed>> */
     private function storedRows(): array
     {
-        return $this->connection()->fetchAllAssociative('SELECT id, project_id, title FROM issue ORDER BY id');
+        return $this->connection()->fetchAllAssociative('SELECT id, project_id, title, number, type, description FROM issue ORDER BY id');
     }
 
     /** @return list<string> */
