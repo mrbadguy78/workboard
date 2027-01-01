@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
+import type { IssueType } from '../projects/api';
 
 // Line icons in the prototype's style: 24 units, round caps and joins, currentColor.
-function Line({ children, width = 1.7, className = '', ...rest }: { children: ReactNode; width?: number; className?: string; 'data-icon'?: number }) {
+function Line({ children, width = 1.7, className = '', ...rest }: { children: ReactNode; width?: number; className?: string; 'data-icon'?: number; 'data-type'?: IssueType }) {
   return (
     <svg
       className={`i ${className}`.trim()}
@@ -107,5 +108,47 @@ export const ThemeIcon = () => (
   <Line width={1.9}>
     <circle cx="12" cy="12" r="8.2" />
     <path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor" />
+  </Line>
+);
+
+// One shape per issue type, so that colour is never the only difference.
+const TYPE_ICONS: Record<IssueType, ReactNode> = {
+  // A lightning bolt.
+  epic: <path d="M13.4 2.6 4.8 13.6h5.9l-1.1 7.8 8.6-11h-5.9z" />,
+  // A bookmark.
+  story: <path d="M6 20.8V4.9c0-.9.7-1.6 1.6-1.6h8.8c.9 0 1.6.7 1.6 1.6v15.9l-6-4.2z" />,
+  // A document.
+  task: (
+    <>
+      <path d="M13.6 3H7a1.8 1.8 0 0 0-1.8 1.8v14.4A1.8 1.8 0 0 0 7 21h10a1.8 1.8 0 0 0 1.8-1.8V8.2z" />
+      <path d="M13.4 3.2v5.2h5.2M8.8 13h6.4M8.8 16.8h6.4" />
+    </>
+  ),
+  // A beetle.
+  bug: (
+    <>
+      <path d="M12 7.6c3 0 4.9 2.2 4.9 6.4s-1.9 6.8-4.9 6.8-4.9-2.6-4.9-6.8 1.9-6.4 4.9-6.4z" />
+      <path d="M9.2 8.5a2.8 3 0 0 1 5.6 0M9.9 5.9 8.2 3.4M14.1 5.9l1.7-2.5M7.4 11.2 3.8 9.4M7.1 14.6H3.2M7.9 17.9l-3.4 2.3M16.6 11.2l3.6-1.8M16.9 14.6h3.9M16.1 17.9l3.4 2.3M12 11v9.6" />
+    </>
+  ),
+};
+
+export function TypeIcon({ type }: { type: IssueType }) {
+  return (
+    <Line className={`type type-${type}`} width={1.8} data-type={type}>
+      {TYPE_ICONS[type]}
+    </Line>
+  );
+}
+
+export const ChevronUpIcon = () => (
+  <Line width={2.4}>
+    <path d="m4 15.5 8-8 8 8" />
+  </Line>
+);
+
+export const ChevronDownIcon = () => (
+  <Line width={2.3}>
+    <path d="m4 8.5 8 8 8-8" />
   </Line>
 );

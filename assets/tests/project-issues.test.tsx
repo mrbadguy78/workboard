@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { App } from '../App';
 
 type Project = { id: number; name: string };
-type Issue = { id: number; title: string };
+type Issue = { id: number; title: string; identifier: string; type: string; description: string | null };
 
 const ALPHA = { id: 1, name: 'Alpha' };
 const BETA = { id: 2, name: 'Beta' };
@@ -24,7 +24,14 @@ function json(status: number, body: unknown): Response {
 }
 
 const errorBody = (status: number, code: string) => json(status, { error: { code, message: 'server text' } });
-const created = (id: number, title: string) => json(201, { issue: { id, title } });
+const stored = (id: number, title: string, type = 'task', description: string | null = null): Issue => ({
+  id,
+  title,
+  identifier: `AL-${id}`,
+  type,
+  description,
+});
+const created = (id: number, title: string) => json(201, { issue: stored(id, title) });
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
@@ -46,7 +53,8 @@ function stubApi({ issues = {}, write, read }: { issues?: Record<number, Issue[]
     }
     if (write) return write(url, init);
     if (init.method !== 'POST' || !match) throw new Error(`unexpected ${init.method} ${url}`);
-    const issue = { id: nextId++, title: (JSON.parse(String(init.body)) as { title: string }).title };
+    const sent = JSON.parse(String(init.body)) as { title: string; type?: string; description?: string };
+    const issue = stored(nextId++, sent.title, sent.type, sent.description ?? null);
     const id = Number(match[1]);
     issues[id] = [issue, ...(issues[id] ?? [])];
     return json(201, { issue });
@@ -96,13 +104,31 @@ const noForm = () => {
 };
 // The form is a sheet that "New issue" opens.
 const newIssue = () => screen.getByRole('button', { name: 'New issue' });
+const descriptionField = () => screen.getByLabelText('Description (optional)') as HTMLTextAreaElement;
+const picker = () => screen.getByRole('button', { name: 'Type' });
+const chosenType = () => document.getElementById(picker().getAttribute('aria-describedby')!)!.textContent;
+const rowNames = () =>
+  within(screen.getByRole('list', { name: 'Issues' }))
+    .getAllByRole('button')
+    .map((button) => button.getAttribute('aria-label'));
+const posted = (fetchMock: ReturnType<typeof stubApi>) =>
+  fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => init!.body);
+
+async function describeAs(value: string) {
+  fireEvent.change(descriptionField(), { target: { value } });
+}
+
+async function chooseType(name: string) {
+  await activate(picker());
+  await activate(screen.getByRole('menuitemradio', { name }));
+}
 async function openForm() {
   await activate(newIssue());
 }
 const status = () => screen.getByRole('status');
 const issueTitles = () => {
   const list = screen.queryByRole('list', { name: 'Issues' });
-  return list ? within(list).getAllByRole('listitem').map((item) => item.textContent) : [];
+  return list ? within(list).getAllByRole('listitem').map((item) => item.querySelector('.issue-title')!.textContent) : [];
 };
 const projectNames = () =>
   within(screen.getByRole('list', { name: 'Projects' }))
@@ -220,7 +246,7 @@ describe('AC-3 create an issue', () => {
     ['Enter', () => pressEnter()],
     ['the button', () => activate(createButton())],
   ])('lists and announces the issue created with %s', async (_, submit) => {
-    const fetchMock = stubApi({ issues: { 1: [{ id: 1, title: 'Older' }] } });
+    const fetchMock = stubApi({ issues: { 1: [stored(1, 'Older')] } });
     await openAt('/projects/1');
     await openForm();
 
@@ -253,6 +279,101 @@ describe('AC-3 create an issue', () => {
 
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
     expect(issueTitles()).toEqual(['Fix login']);
+  });
+});
+
+describe('AC-14 the whole row', () => {
+  test('shows the type icon, the identifier and the title, and nothing else', async () => {
+    stubApi({ issues: { 1: [stored(2, 'Crash', 'bug', 'Only in the sheet'), stored(1, 'Fix login')] } });
+    await openAt('/projects/1');
+
+    expect(rowNames()).toEqual(['Bug AL-2 Crash', 'Task AL-1 Fix login']);
+    const items = within(screen.getByRole('list', { name: 'Issues' })).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['AL-2Crash', 'AL-1Fix login']);
+    expect(items.map((item) => item.querySelector('svg')!.getAttribute('data-type'))).toEqual(['bug', 'task']);
+  });
+});
+
+describe('AC-7 create with type and description', () => {
+  test('creates a Task without a description from a title alone', async () => {
+    const fetchMock = stubApi();
+    await openAt('/projects/1');
+    await openForm();
+    expect(chosenType()).toBe('Task');
+    expect(descriptionField().value).toBe('');
+
+    await create('Fix login');
+
+    expect(posted(fetchMock)).toEqual([JSON.stringify({ title: 'Fix login' })]);
+    expect(rowNames()).toEqual(['Task AL-100 Fix login']);
+    expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  test('sends the type and the description, then empties the form with Task chosen and focus in the title', async () => {
+    const fetchMock = stubApi();
+    await openAt('/projects/1');
+    await openForm();
+    type('Crash');
+    await describeAs('  steps\n');
+    await chooseType('Bug');
+
+    await activate(createButton());
+
+    expect(posted(fetchMock)).toEqual([JSON.stringify({ title: 'Crash', type: 'bug', description: '  steps\n' })]);
+    expect(rowNames()).toEqual(['Bug AL-100 Crash']);
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(status().textContent).toBe('Issue "Crash" created.');
+    expect(titleField().value).toBe('');
+    expect(descriptionField().value).toBe('');
+    expect(chosenType()).toBe('Task');
+    expect(document.activeElement).toBe(titleField());
+  });
+
+  test.each([
+    ['Ctrl+Enter', { ctrlKey: true }],
+    ['Cmd+Enter', { metaKey: true }],
+  ])('creates the issue with %s in the description, and plain Enter only adds a line', async (_how, modifier) => {
+    const fetchMock = stubApi();
+    await openAt('/projects/1');
+    await openForm();
+    type('Fix login');
+    await describeAs('one');
+
+    // Not prevented: the browser adds the line.
+    expect(fireEvent.keyDown(descriptionField(), { key: 'Enter' })).toBe(true);
+    expect(posted(fetchMock)).toEqual([]);
+
+    await act(async () => {
+      fireEvent.keyDown(descriptionField(), { key: 'Enter', ...modifier });
+    });
+
+    expect(posted(fetchMock)).toEqual([JSON.stringify({ title: 'Fix login', description: 'one' })]);
+    expect(issueTitles()).toEqual(['Fix login']);
+  });
+
+  test.each([
+    ['title_required', BLANK, 'title'],
+    ['title_too_long', TOO_LONG, 'title'],
+    ['description_too_long', 'Use at most 10,000 characters for the description.', 'description'],
+    ['unavailable', SAVE_FAILED, 'title'],
+  ])('keeps the title, type and description after %s', async (code, text, field) => {
+    stubApi({ write: () => errorBody(code === 'unavailable' ? 503 : 422, code) });
+    await openAt('/projects/1');
+    await openForm();
+    type('Crash');
+    await describeAs('steps');
+    await chooseType('Story');
+
+    await activate(createButton());
+
+    const marked = field === 'title' ? titleField() : descriptionField();
+    expect(status().textContent).toBe(text);
+    expect(document.activeElement).toBe(marked);
+    expect(marked.getAttribute('aria-invalid')).toBe('true');
+    expect(titleField().value).toBe('Crash');
+    expect(descriptionField().value).toBe('steps');
+    expect(chosenType()).toBe('Story');
+    expect(issueTitles()).toEqual([]);
   });
 });
 
@@ -290,7 +411,7 @@ describe('AC-4 title rules as the page shows them', () => {
   });
 
   test('lists repeated titles separately', async () => {
-    stubApi({ issues: { 1: [{ id: 1, title: 'Fix login' }] } });
+    stubApi({ issues: { 1: [stored(1, 'Fix login')] } });
     await openAt('/projects/1');
 
     await create('Fix login');
@@ -315,7 +436,7 @@ describe('AC-5 newest first, the same after a reload', () => {
 
 describe('AC-6 and AC-7 each project has its own issues', () => {
   test('shows only the issues of the open project', async () => {
-    stubApi({ issues: { 1: [{ id: 1, title: 'Fix login' }] } });
+    stubApi({ issues: { 1: [stored(1, 'Fix login')] } });
     await openAt('/');
 
     await activate(projectLink('Beta'));
@@ -329,7 +450,7 @@ describe('AC-6 and AC-7 each project has its own issues', () => {
 
   test('shows the current name of a renamed project with its issues', async () => {
     stubApi({
-      read: () => json(200, { project: { id: 1, name: 'Gamma' }, issues: [{ id: 2, title: 'B' }, { id: 1, title: 'A' }] }),
+      read: () => json(200, { project: { id: 1, name: 'Gamma' }, issues: [stored(2, 'B'), stored(1, 'A')] }),
     });
     await openAt('/projects/1');
 
@@ -474,7 +595,7 @@ describe('AC-13 keyboard use and accessible structure', () => {
 
     expect(titleField().getAttribute('aria-describedby')).toBe(status().id);
     expect(createButton().type).toBe('submit');
-    const controls = [...document.querySelectorAll('a[href], input, button')];
+    const controls = [...document.querySelectorAll('a[href], input, textarea, button')];
     const dockNav = screen.getByRole('navigation', { name: 'Projects' });
     expect(controls).toEqual([
       screen.getByRole('link', { name: 'Workboard' }),
@@ -482,6 +603,8 @@ describe('AC-13 keyboard use and accessible structure', () => {
       back(),
       screen.getByRole('button', { name: 'Close' }),
       titleField(),
+      descriptionField(),
+      picker(),
       screen.getByRole('button', { name: 'Cancel' }),
       createButton(),
       ...within(dockNav).getAllByRole('link'),

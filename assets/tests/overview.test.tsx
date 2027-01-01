@@ -443,7 +443,7 @@ describe('AC-5 create an issue form', () => {
 
     expect(screen.getByLabelText('Issue title')).toBe(field);
     expect(writes(server.calls)).toHaveLength(1);
-    await request.finish(json(201, { issue: { id: 1, title: 'First' } }));
+    await request.finish(json(201, { issue: { id: 1, title: 'First', identifier: 'AL-1', type: 'task', description: null } }));
     expect(screen.getByRole('list', { name: 'Issues' })).toBeTruthy();
   });
 

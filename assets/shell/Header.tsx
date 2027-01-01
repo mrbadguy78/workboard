@@ -10,13 +10,13 @@ const CHOICES: [ThemeChoice, string][] = [
 ];
 
 /** The header of every page: the logo and name that open the overview, and the theme menu. */
-export function Header({ navigate }: { navigate: Navigate }) {
+export function Header({ navigate, disabled }: { navigate: Navigate; disabled: boolean }) {
   const { choice, choose } = useTheme();
 
   return (
     <header className="top">
       <h1 className="brand-heading">
-        <RouteLink className="brand" to="/" navigate={navigate}>
+        <RouteLink className="brand" to="/" navigate={navigate} disabled={disabled}>
           <Logo />
           <span>Workboard</span>
         </RouteLink>
