@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { CreateSheet } from '../shell/CreateSheet';
 import { PlusIcon, ProjectIcon } from '../shell/icons';
@@ -83,7 +83,8 @@ export function ProjectPage({
     };
   }, [segment]);
 
-  useEffect(() => {
+  // Before paint, so that the focus moves in the same commit as the content it goes to.
+  useLayoutEffect(() => {
     if (state.kind === 'ready') heading.current?.focus();
     else message.current?.focus();
   }, [state.kind]);

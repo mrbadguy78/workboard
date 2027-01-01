@@ -335,3 +335,32 @@ describe('AC-8 when the projects cannot be loaded', () => {
     expect(within(dock()).queryByText('Projects unavailable')).toBeNull();
   });
 });
+
+describe('AC-8 focus moves in the same commit as the content it goes to', () => {
+  const GONE = 'This project no longer exists.';
+
+  test.each([
+    ['a missing project page', '/projects/7', () => screen.getByText(GONE), () => screen.queryByText(GONE)],
+    [
+      'a loaded project page',
+      '/projects/1',
+      () => screen.getByRole('heading', { level: 2, name: 'Alpha' }),
+      () => screen.queryByRole('heading', { level: 2, name: 'Alpha' }),
+    ],
+  ])('%s has the focus on its message or heading when that first appears', async (_name, path, target, shown) => {
+    fakeServer({ projects: [ALPHA] });
+    let focusWhenShown: Element | null | undefined;
+    const observer = new MutationObserver(() => {
+      if (focusWhenShown === undefined && shown()) focusWhenShown = document.activeElement;
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+    try {
+      await openAt(path);
+    } finally {
+      observer.disconnect();
+    }
+
+    expect(focusWhenShown).toBe(target());
+  });
+});
