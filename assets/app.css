@@ -196,11 +196,11 @@ p.note:empty { display: none; }
 .dock > .add:first-child { margin-left: 0; }
 
 /* Menus: drawn on the page, above the dock */
-.menu { position: absolute; z-index: 10; padding: .7rem; min-width: 21rem; max-width: calc(100vw - 2.4rem); max-height: min(56rem, calc(100dvh - 3rem)); overflow: auto; border: 1px solid var(--pop-line); border-radius: 1.4rem; background: var(--pop); color: var(--ink); box-shadow: var(--shadow-l); font-size: var(--t-ui); animation: pop .14s var(--ease); }
+.menu { position: absolute; z-index: 10; padding: .7rem; min-width: min(21rem, calc(100vw - 2.4rem)); max-width: calc(100vw - 2.4rem); max-height: min(56rem, calc(100dvh - 3rem)); overflow: auto; border: 1px solid var(--pop-line); border-radius: 1.4rem; background: var(--pop); color: var(--ink); box-shadow: var(--shadow-l); font-size: var(--t-ui); animation: pop .14s var(--ease); }
 @keyframes pop { from { opacity: 0; transform: translateY(-.5rem) } }
 .menu-head { font-size: 1.7rem; font-weight: 500; color: var(--ink-3); padding: .8rem 1.2rem .5rem; }
 .menu button { width: 100%; min-height: 4.4rem; display: flex; align-items: center; gap: 1.3rem; padding: .4rem 1.2rem; border-radius: .9rem; font-size: 1.96rem; }
-.menu button:is(:hover, :focus) { background: var(--hover); outline: none; } .menu button:focus-visible { background: var(--press); }
+.menu button:is(:hover, :focus) { background: var(--hover); outline: none; } .menu button:focus-visible { background: var(--press); outline: 2px solid var(--ink); outline-offset: -2px; }
 .menu .i { font-size: 2.1rem; }
 .menu .tick { margin-left: auto; padding-left: 1.6rem; visibility: hidden; } .menu [aria-checked=true] .tick { visibility: visible; }
 .menu .bad { color: var(--danger); }
@@ -260,4 +260,21 @@ p.note:empty { display: none; }
 @media (max-width: 380px) {
   .dock li span { max-width: 7rem; }
   .foot .end { gap: .2rem; } .quiet { padding: 0 1rem; } .foot .go { padding: 0 1rem; }
+}
+
+/*
+ * Enlarged text in a narrow window. Media queries in em follow the browser's own text size, so a 390px
+ * window at 200% text is 12.2em wide, while at normal size the narrowest window that matters, 320px, is
+ * 20em. Below 19em the header and the forms wrap instead of running past the edge; nothing else moves.
+ */
+@media (max-width: 19em) {
+  .top { height: auto; min-height: 5.9rem; flex-wrap: wrap; padding-top: .4rem; padding-bottom: .4rem; }
+  .me { margin-left: auto; }
+  .go, .projects .go { height: auto; min-height: 4.4rem; padding-top: .6rem; padding-bottom: .6rem; white-space: normal; text-align: center; }
+  .foot .end { flex-wrap: wrap; }
+  .foot .go { flex: 1 1 auto; min-height: 4.8rem; }
+  .projects .bar { flex-wrap: wrap; } .projects .bar h2 { flex: 1 1 auto; }
+}
+@media (max-width: 11em) {
+  .top { padding: 0 .6rem; } .brand { gap: .5rem; }
 }
