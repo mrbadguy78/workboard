@@ -193,9 +193,9 @@ final class ProjectController
             return self::error(400, 'invalid_request', self::INVALID_ISSUE);
         }
 
-        $projectNumber = self::identifier($id);
-        $issueNumber = self::identifier($issueId);
-        if (null === $projectNumber || null === $issueNumber) {
+        $projectKey = self::identifier($id);
+        $issueKey = self::identifier($issueId);
+        if (null === $projectKey || null === $issueKey) {
             return self::issueNotFound();
         }
 
@@ -203,7 +203,7 @@ final class ProjectController
             // Checked before the issue is looked up; edit() applies the rules again.
             Issue::values(...$values);
 
-            $issue = $this->issues->findInProject($issueNumber, $projectNumber);
+            $issue = $this->issues->findInProject($issueKey, $projectKey);
             if (null === $issue) {
                 return self::issueNotFound();
             }

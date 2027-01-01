@@ -92,7 +92,7 @@ class Issue
                 throw new \InvalidArgumentException('The issue description is not valid UTF-8.');
             }
             $description = str_replace(["\r\n", "\r"], "\n", $description);
-            if (SurroundingWhitespace::isAll($description)) {
+            if (SurroundingWhitespace::isBlank($description)) {
                 $description = null;
             } elseif (mb_strlen($description, 'UTF-8') > self::MAX_DESCRIPTION_LENGTH) {
                 throw new TooLongIssueDescription();

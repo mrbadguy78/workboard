@@ -13,7 +13,7 @@ final class SurroundingWhitespace
      * {@see self::trim()} this reads the text once, however long a run of
      * spaces inside it is.
      */
-    public static function isAll(string $text): bool
+    public static function isBlank(string $text): bool
     {
         return 1 === preg_match('/^[\s\p{Z}]*\z/u', $text);
     }
