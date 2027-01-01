@@ -25,6 +25,7 @@ export function DeleteDialog({ ref, name, error, isPending, onConfirm, onCancell
   return (
     <dialog
       ref={ref}
+      className="confirm"
       aria-labelledby="delete-question"
       style={{ overflowWrap: 'anywhere' }}
       // Escape: the browser sends cancel, then close.
@@ -38,20 +39,27 @@ export function DeleteDialog({ ref, name, error, isPending, onConfirm, onCancell
         else onCancelled();
       }}
     >
-      <p id="delete-question">{`Delete project "${name}"? This cannot be undone.`}</p>
-      {error && <p role="alert">{error}</p>}
-      <button type="button" onClick={onConfirm}>
-        Delete
-      </button>{' '}
-      <button
-        type="button"
-        ref={cancel}
-        onClick={() => {
-          if (!isPending()) ref.current?.close();
-        }}
-      >
-        Cancel
-      </button>
+      <p id="delete-question" className="confirm-question">{`Delete project "${name}"? This cannot be undone.`}</p>
+      {error && (
+        <p role="alert" className="msg err" data-rejected="true">
+          {error}
+        </p>
+      )}
+      <div className="confirm-actions">
+        <button
+          type="button"
+          className="quiet"
+          ref={cancel}
+          onClick={() => {
+            if (!isPending()) ref.current?.close();
+          }}
+        >
+          Cancel
+        </button>
+        <button type="button" className="quiet bad" onClick={onConfirm}>
+          Delete
+        </button>
+      </div>
     </dialog>
   );
 }

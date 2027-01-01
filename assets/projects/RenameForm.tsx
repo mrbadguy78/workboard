@@ -28,11 +28,14 @@ export function RenameForm({ id, name, error, onSave, onCancel }: Props) {
   }
 
   return (
-    <form onSubmit={submit}>
-      <label htmlFor={fieldId}>New name for {name}</label>{' '}
+    <form className="rename" onSubmit={submit}>
+      <label className="field-label" htmlFor={fieldId}>
+        New name for {name}
+      </label>
       <input
         id={fieldId}
         ref={field}
+        className="field"
         type="text"
         value={value}
         onChange={(event) => setValue(event.target.value)}
@@ -41,16 +44,20 @@ export function RenameForm({ id, name, error, onSave, onCancel }: Props) {
         }}
         aria-describedby={error ? errorId : undefined}
         aria-invalid={error ? 'true' : undefined}
-      />{' '}
-      <button type="submit">Save</button>{' '}
-      <button type="button" onClick={onCancel}>
-        Cancel
-      </button>
+      />
       {error && (
-        <p id={errorId} role="alert">
+        <p id={errorId} role="alert" className="msg err" data-rejected="true">
           {error}
         </p>
       )}
+      <div className="rename-actions">
+        <button type="button" className="quiet" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="go small">
+          Save
+        </button>
+      </div>
     </form>
   );
 }

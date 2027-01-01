@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App';
 
@@ -34,7 +34,7 @@ type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
 function stubApi(handler?: Handler) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!init?.method) return json(200, { projects: stored });
+    if (!init?.method) return json(200, { projects: stored.map((project) => ({ ...project, issueCount: 0 })) });
     if (!handler) throw new Error(`unexpected ${init.method}`);
     return handler(String(input), init);
   });
@@ -70,13 +70,17 @@ async function reload() {
 }
 
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLInputElement;
+const menuButton = (name: string) => button(`More actions for ${name}`) as unknown as HTMLButtonElement;
+const newProject = () => within(screen.getByRole('main')).getByRole('button', { name: 'New project' });
 const nameField = () => screen.getByLabelText('Project name') as HTMLInputElement;
 const renameField = (name: string) => screen.getByLabelText(`New name for ${name}`) as HTMLInputElement;
 const renameFields = () => screen.queryAllByLabelText(/^New name for /);
 const status = () => screen.getByRole('status');
 const dialog = () => screen.getByRole('dialog') as HTMLDialogElement;
 const noDialog = () => expect(screen.queryByRole('dialog')).toBeNull();
-const listed = () => screen.queryAllByRole('listitem').map((item) => item.textContent ?? '');
+// A row is checked by its link's exact text: it also has a count and a menu.
+const projectList = () => screen.queryByRole('list', { name: 'Projects' });
+const listed = () => (projectList() ? within(projectList()!).queryAllByRole('link').map((link) => link.textContent ?? '') : []);
 
 // Focus then click, as a keyboard or a focusing mouse activation does.
 async function activate(element: HTMLElement) {
@@ -114,14 +118,20 @@ async function escapeDialog(): Promise<boolean> {
   return closes;
 }
 
+// Rename and Delete are in the project's "•••" menu.
+async function choose(name: string, item: 'Rename' | 'Delete') {
+  await activate(menuButton(name));
+  await activate(screen.getByRole('menuitem', { name: item }));
+}
+
 async function openRename(name: string, value?: string) {
-  await activate(button(`Rename ${name}`));
+  await choose(name, 'Rename');
   if (value !== undefined) type(renameField(name), value);
   return renameField(name);
 }
 
 async function confirmDelete(name: string) {
-  await activate(button(`Delete ${name}`));
+  await choose(name, 'Delete');
   await activate(button('Delete'));
 }
 
@@ -149,22 +159,26 @@ afterEach(() => {
 });
 
 describe('AC-9 keyboard use and accessible structure', () => {
-  test('gives each row native Rename and Delete buttons named after the project, after the bare name', async () => {
+  test('gives each row a native menu button named after the project, after the bare name, with Rename and Delete in its menu', async () => {
     stubApi();
     await openPage();
 
     for (const name of ['Beta', 'Alpha']) {
-      for (const action of ['Rename', 'Delete']) {
-        const control = button(`${action} ${name}`);
-        expect(control.tagName).toBe('INPUT');
-        expect(control.type).toBe('button');
-        expect(control.value).toBe(action);
-        expect(control.getAttribute('tabindex')).toBeNull();
-        expect(control.disabled).toBe(false);
-      }
+      const control = menuButton(name);
+      expect(control.tagName).toBe('BUTTON');
+      expect(control.type).toBe('button');
+      expect(control.getAttribute('tabindex')).toBeNull();
+      expect(control.disabled).toBe(false);
+      expect(control.getAttribute('aria-haspopup')).toBe('menu');
+      await activate(control);
+      const items = within(screen.getByRole('menu', { name: `More actions for ${name}` })).getAllByRole('menuitem');
+      expect(items.map((item) => [item.tagName, item.textContent])).toEqual([['BUTTON', 'Rename'], ['BUTTON', 'Delete']]);
+      for (const item of items) expect(item.getAttribute('tabindex')).toBe('-1');
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(document.activeElement).toBe(control);
     }
     expect(listed()).toEqual(['Beta', 'Alpha']);
-    expect(screen.queryAllByRole('listitem')[0].style.overflowWrap).toBe('anywhere');
+    expect(within(projectList()!).queryAllByRole('listitem')[0].style.overflowWrap).toBe('anywhere');
     noDialog();
   });
 });
@@ -183,8 +197,7 @@ describe('AC-1 rename a project', () => {
     expect((button('Save') as unknown as HTMLButtonElement).form).toBe(field.form);
     expect(button('Cancel').type).toBe('button');
     expect(field.getAttribute('aria-invalid')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Rename Alpha' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete Alpha' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions for Alpha' })).toBeNull();
   });
 
   test.each([
@@ -206,8 +219,8 @@ describe('AC-1 rename a project', () => {
     expect(listed()).toEqual(['Beta', 'Gamma']);
     expect(renameFields()).toHaveLength(0);
     expect(status().textContent).toBe('Project "Alpha" renamed to "Gamma".');
-    expect(document.activeElement).toBe(button('Rename Gamma'));
-    expect(nameField().getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(menuButton('Gamma'));
+    expect(screen.queryByLabelText('Project name')).toBeNull();
 
     stored = [BETA, { id: 1, name: 'Gamma' }];
     await reload();
@@ -222,7 +235,7 @@ describe('AC-1 rename a project', () => {
 
     expect(status().textContent).toBe('Project "Alpha" renamed to "Alpha".');
     expect(renameFields()).toHaveLength(0);
-    expect(document.activeElement).toBe(button('Rename Alpha'));
+    expect(document.activeElement).toBe(menuButton('Alpha'));
   });
 });
 
@@ -230,7 +243,7 @@ describe('AC-2 cancel a rename', () => {
   test.each([
     ['Escape', (field: HTMLInputElement) => pressEscape(field)],
     ['Cancel', () => activate(button('Cancel'))],
-  ])('%s closes the field without a request and focuses Rename', async (_how, cancel) => {
+  ])('%s closes the field without a request and focuses the menu button', async (_how, cancel) => {
     const fetchMock = stubApi();
     await openPage();
     const field = await openRename('Alpha', 'Gamma');
@@ -239,7 +252,7 @@ describe('AC-2 cancel a rename', () => {
 
     expect(renameFields()).toHaveLength(0);
     expect(listed()).toEqual(['Beta', 'Alpha']);
-    expect(document.activeElement).toBe(button('Rename Alpha'));
+    expect(document.activeElement).toBe(menuButton('Alpha'));
     expect(writes(fetchMock)).toHaveLength(0);
     expect((await openRename('Alpha')).value).toBe('Alpha');
 
@@ -279,7 +292,7 @@ describe('AC-3 rename uses the name rules', () => {
     expect(field.value).toBe(value);
     expect(document.activeElement).toBe(field);
     expect(status().textContent).toBe('');
-    expect(nameField().getAttribute('aria-invalid')).toBeNull();
+    expect(screen.queryByLabelText('Project name')).toBeNull();
 
     await pressEnter(field);
     expect(writes(fetchMock)).toHaveLength(2);
@@ -310,6 +323,7 @@ describe('AC-4 a rename frees the old name', () => {
     await openPage();
     await pressEnter(await openRename('Alpha', 'Gamma'));
 
+    await activate(newProject());
     type(nameField(), 'alpha');
     await pressEnter(nameField());
 
@@ -324,7 +338,7 @@ describe('AC-5 delete asks for confirmation', () => {
     const fetchMock = stubApi();
     await openPage();
 
-    await activate(button('Delete Alpha'));
+    await choose('Alpha', 'Delete');
 
     expect(screen.getByRole('dialog', { name: question('Alpha') })).toBe(dialog());
     expect(screen.getByText(question('Alpha'))).toBeTruthy();
@@ -340,20 +354,20 @@ describe('AC-5 delete asks for confirmation', () => {
   test.each([
     ['Escape', async () => void (await escapeDialog())],
     ['Cancel', () => activate(button('Cancel'))],
-  ])('%s closes the dialog, deletes nothing and focuses the row Delete', async (_how, cancel) => {
+  ])('%s closes the dialog, deletes nothing and focuses the menu button', async (_how, cancel) => {
     const fetchMock = stubApi();
     await openPage();
-    await activate(button('Delete Alpha'));
+    await choose('Alpha', 'Delete');
 
     await cancel();
 
     noDialog();
     expect(listed()).toEqual(['Beta', 'Alpha']);
-    expect(document.activeElement).toBe(button('Delete Alpha'));
+    expect(document.activeElement).toBe(menuButton('Alpha'));
     expect(writes(fetchMock)).toHaveLength(0);
     expect(status().textContent).toBe('');
 
-    await activate(button('Delete Beta'));
+    await choose('Beta', 'Delete');
     expect(screen.getByText(question('Beta'))).toBeTruthy();
 
     await reload();
@@ -362,7 +376,7 @@ describe('AC-5 delete asks for confirmation', () => {
 });
 
 describe('AC-6 delete a project permanently', () => {
-  test('removes the row, says so and focuses the create field', async () => {
+  test('removes the row, says so and focuses "New project"', async () => {
     const fetchMock = stubApi(() => deleted());
     await openPage();
 
@@ -375,8 +389,8 @@ describe('AC-6 delete a project permanently', () => {
     noDialog();
     expect(listed()).toEqual(['Beta']);
     expect(status().textContent).toBe('Project "Alpha" deleted.');
-    expect(document.activeElement).toBe(nameField());
-    expect(nameField().getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(newProject());
+    expect(screen.queryByLabelText('Project name')).toBeNull();
 
     stored = [BETA];
     await reload();
@@ -393,7 +407,7 @@ describe('AC-7 deleting the last project', () => {
     await confirmDelete('Alpha');
 
     expect(screen.getByText('No projects yet.')).toBeTruthy();
-    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    expect(projectList()).toBeNull();
 
     stored = [];
     await reload();
@@ -405,7 +419,7 @@ describe('AC-8 the project no longer exists', () => {
   test.each([
     ['saving a rename', async () => pressEnter(await openRename('Alpha', 'Gamma'))],
     ['confirming a delete', () => confirmDelete('Alpha')],
-  ])('on %s closes, removes the row, says so and focuses the create field', async (_how, act_) => {
+  ])('on %s closes, removes the row, says so and focuses "New project"', async (_how, act_) => {
     stubApi(() => errorBody(404, 'not_found'));
     await openPage();
 
@@ -415,8 +429,8 @@ describe('AC-8 the project no longer exists', () => {
     expect(renameFields()).toHaveLength(0);
     expect(listed()).toEqual(['Beta']);
     expect(status().textContent).toBe(GONE);
-    expect(document.activeElement).toBe(nameField());
-    expect(nameField().getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(newProject());
+    expect(screen.queryByLabelText('Project name')).toBeNull();
   });
 });
 
@@ -431,7 +445,7 @@ describe('AC-11 names are shown as text', () => {
 
     expect(listed()).toEqual(['Beta', markup]);
     expect(status().textContent).toBe(`Project "Alpha" renamed to "${markup}".`);
-    await activate(button(`Delete ${markup}`));
+    await choose(markup, 'Delete');
     expect(screen.getByText(question(markup))).toBeTruthy();
     expect(document.querySelector('img')).toBeNull();
   });
@@ -486,9 +500,9 @@ describe('AC-12 server or database failure', () => {
     await openPage();
     await confirmDelete('Alpha');
     await activate(button('Cancel'));
-    expect(document.activeElement).toBe(button('Delete Alpha'));
+    expect(document.activeElement).toBe(menuButton('Alpha'));
 
-    await activate(button('Delete Alpha'));
+    await choose('Alpha', 'Delete');
     expect(screen.queryByRole('alert')).toBeNull();
     fail = false;
     await activate(button('Delete'));
@@ -509,7 +523,8 @@ describe('A-8 one open action at a time', () => {
 
     expect(renameFields()).toEqual([field]);
     expect(document.activeElement).toBe(field);
-    expect(listed()[1]).toBe('Alpha');
+    expect(listed()).toContain('Alpha');
+    expect(listed()).not.toContain('Gamma');
     expect(writes(fetchMock)).toHaveLength(0);
   });
 
@@ -518,7 +533,7 @@ describe('A-8 one open action at a time', () => {
     await openPage();
     await openRename('Alpha', 'Gamma');
 
-    await activate(button('Delete Beta'));
+    await choose('Beta', 'Delete');
 
     expect(renameFields()).toHaveLength(0);
     expect(screen.getByText(question('Beta'))).toBeTruthy();
@@ -536,8 +551,8 @@ describe('A-8 one open action at a time', () => {
     await activate(button('Save'));
     await activate(button('Cancel'));
     await pressEscape(field);
-    await activate(button('Rename Beta'));
-    await activate(button('Delete Beta'));
+    await choose('Beta', 'Rename');
+    await choose('Beta', 'Delete');
 
     expect(writes(fetchMock)).toHaveLength(1);
     expect(renameFields()).toEqual([field]);
@@ -547,7 +562,7 @@ describe('A-8 one open action at a time', () => {
 
     await request.finish(renamed(1, 'Gamma'));
     expect(listed()).toEqual(['Beta', 'Gamma']);
-    await activate(button('Delete Beta'));
+    await choose('Beta', 'Delete');
     expect(dialog()).toBeTruthy();
   });
 

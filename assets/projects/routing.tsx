@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode } from 'react';
 
-export type Navigate = (path: string) => void;
+/** Opens a page in place. `create` asks the overview to open its create form. */
+export type Navigate = (path: string, options?: { create?: boolean }) => void;
 
 export const projectPath = (id: number) => `/projects/${id}`;
 
@@ -11,10 +12,19 @@ export function projectSegment(path: string): string | null {
   return /^\/projects\/([^/]+)$/.exec(path)?.[1] ?? null;
 }
 
-type Props = { id?: string; to: string; navigate: Navigate; children: ReactNode };
+type Props = {
+  id?: string;
+  className?: string;
+  title?: string;
+  current?: boolean;
+  active?: boolean;
+  to: string;
+  navigate: Navigate;
+  children: ReactNode;
+};
 
 /** A real link that changes the page in place on a plain primary click. */
-export function RouteLink({ id, to, navigate, children }: Props) {
+export function RouteLink({ id, className, title, current, active, to, navigate, children }: Props) {
   function open(event: MouseEvent<HTMLAnchorElement>) {
     // Anything else, such as opening in a new tab, is the browser's.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -23,7 +33,7 @@ export function RouteLink({ id, to, navigate, children }: Props) {
   }
 
   return (
-    <a id={id} href={to} onClick={open}>
+    <a id={id} className={className} title={title} aria-current={current ? 'page' : undefined} data-active={active ? 'true' : undefined} href={to} onClick={open}>
       {children}
     </a>
   );

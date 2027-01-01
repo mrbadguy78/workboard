@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App';
 
@@ -17,7 +17,7 @@ function json(status: number, body: unknown): Response {
 }
 
 function listBody(projects: Project[]): Response {
-  return json(200, { projects });
+  return json(200, { projects: projects.map((project) => ({ ...project, issueCount: 0 })) });
 }
 
 function errorBody(status: number, code: string, message = 'server text'): Response {
@@ -46,8 +46,19 @@ function feedback(): HTMLElement {
   return screen.getByRole('status');
 }
 
+// A row is checked by its link's exact text: it also has a count and a menu.
 function listedNames(): string[] {
-  return screen.queryAllByRole('listitem').map((item) => item.textContent ?? '');
+  const list = screen.queryByRole('list', { name: 'Projects' });
+  return list ? within(list).queryAllByRole('link').map((link) => link.textContent ?? '') : [];
+}
+
+const newProject = () => within(screen.getByRole('main')).getByRole('button', { name: 'New project' });
+
+async function openForm() {
+  await act(async () => {
+    newProject().focus();
+    fireEvent.click(newProject());
+  });
 }
 
 // Returns what the field holds after typing: a text input drops line breaks.
@@ -61,9 +72,11 @@ async function submit(value: string): Promise<string> {
   return typed;
 }
 
+// The form is a sheet that "New project" opens.
 async function openPage() {
   render(<App />);
   await waitFor(() => expect(screen.queryByText('Loading projects…')).toBeNull());
+  await openForm();
 }
 
 beforeEach(() => {
@@ -84,13 +97,14 @@ describe('AC-1 empty state', () => {
     expect(screen.getByText('No projects yet.')).toBeTruthy();
     expect(nameField()).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Create project' })).toBeTruthy();
-    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.queryByRole('list', { name: 'Projects' })).toBeNull();
   });
 
   test('shows Loading projects… and no empty state while the list is loading', async () => {
     stubApi(() => new Promise<Response>(() => {}));
 
     render(<App />);
+    await openForm();
 
     expect(screen.getByText('Loading projects…')).toBeTruthy();
     expect(screen.queryByText('No projects yet.')).toBeNull();
@@ -202,6 +216,7 @@ describe('AC-2 create a project', () => {
           }),
     );
     render(<App />);
+    await openForm();
 
     await submit('Beta');
     await act(async () => {
@@ -331,6 +346,7 @@ describe('AC-9 names are shown as text', () => {
     );
     const { container } = render(<App />);
     await waitFor(() => expect(screen.queryByText('Loading projects…')).toBeNull());
+    await openForm();
 
     await submit(markup);
 
@@ -352,7 +368,7 @@ describe('AC-9 names are shown as text', () => {
     stubApi(() => listBody([{ id: 1, name: 'x'.repeat(300) }]));
     await openPage();
 
-    expect(screen.getByRole('listitem').style.overflowWrap).toBe('anywhere');
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'x'.repeat(300) }).closest('li')!.style.overflowWrap).toBe('anywhere');
   });
 });
 
@@ -417,6 +433,7 @@ describe('AC-10 server or database failure', () => {
     render(<App />);
 
     expect(await screen.findByText(LOAD_FAILED)).toBeTruthy();
+    await openForm();
     expect(screen.queryByText('No projects yet.')).toBeNull();
     expect(screen.queryByText('Loading projects…')).toBeNull();
     expect(nameField()).toBeTruthy();
@@ -442,6 +459,7 @@ describe('AC-10 server or database failure', () => {
     );
     render(<App />);
     await screen.findByText(LOAD_FAILED);
+    await openForm();
 
     await submit('Alpha');
 

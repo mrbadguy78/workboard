@@ -39,7 +39,7 @@ function stubApi({ issues = {}, write, read }: { issues?: Record<number, Issue[]
     const url = String(input);
     const match = /^\/api\/projects\/(\d+)\/issues$/.exec(url);
     if (!init?.method) {
-      if (url === '/api/projects') return json(200, { projects });
+      if (url === '/api/projects') return json(200, { projects: projects.map((project) => ({ ...project, issueCount: 0 })) });
       if (read) return read();
       const project = projects.find((candidate) => String(candidate.id) === match?.[1]);
       return project ? json(200, { project, issues: issues[project.id] ?? [] }) : errorBody(404, 'not_found');
@@ -82,7 +82,9 @@ async function activate(element: HTMLElement, init?: MouseEventInit) {
   await settled();
 }
 
-const projectLink = (name: string) => screen.getByRole('link', { name }) as HTMLAnchorElement;
+// A row is checked by its link's exact text, in the overview's list: the dock has the same names.
+const projectLink = (name: string) =>
+  within(screen.getByRole('list', { name: 'Projects' })).getByRole('link', { name }) as HTMLAnchorElement;
 const back = () => screen.getByRole('link', { name: 'Back to projects' });
 const heading = (name: string) => screen.getByRole('heading', { level: 2, name });
 const titleField = () => screen.getByLabelText('Issue title') as HTMLInputElement;
@@ -90,7 +92,13 @@ const createButton = () => screen.getByRole('button', { name: 'Create issue' }) 
 const noForm = () => {
   expect(screen.queryByLabelText('Issue title')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Create issue' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'New issue' })).toBeNull();
 };
+// The form is a sheet that "New issue" opens.
+const newIssue = () => screen.getByRole('button', { name: 'New issue' });
+async function openForm() {
+  await activate(newIssue());
+}
 const status = () => screen.getByRole('status');
 const issueTitles = () => {
   const list = screen.queryByRole('list', { name: 'Issues' });
@@ -98,8 +106,8 @@ const issueTitles = () => {
 };
 const projectNames = () =>
   within(screen.getByRole('list', { name: 'Projects' }))
-    .getAllByRole('listitem')
-    .map((item) => item.textContent);
+    .getAllByRole('link')
+    .map((link) => link.textContent);
 
 function type(value: string) {
   fireEvent.change(titleField(), { target: { value } });
@@ -113,6 +121,7 @@ async function pressEnter() {
 }
 
 async function create(value: string) {
+  if (!screen.queryByLabelText('Issue title')) await openForm();
   type(value);
   await pressEnter();
 }
@@ -193,12 +202,14 @@ describe('AC-1 open a project and return to the list', () => {
 });
 
 describe('AC-2 empty state', () => {
-  test('shows the empty text, one field and one button', async () => {
+  test('shows the empty text and one "New issue" button, and after it one field and one button', async () => {
     stubApi();
     await openAt('/projects/1');
 
     expect(screen.getByText(EMPTY)).toBeTruthy();
-    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Issues' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'New issue' })).toHaveLength(1);
+    await openForm();
     expect(screen.getAllByLabelText('Issue title')).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Create issue' })).toHaveLength(1);
   });
@@ -211,6 +222,7 @@ describe('AC-3 create an issue', () => {
   ])('lists and announces the issue created with %s', async (_, submit) => {
     const fetchMock = stubApi({ issues: { 1: [{ id: 1, title: 'Older' }] } });
     await openAt('/projects/1');
+    await openForm();
 
     type('Fix login');
     await submit();
@@ -263,6 +275,7 @@ describe('AC-4 title rules as the page shows them', () => {
   ])('keeps a rejected title in the focused field (%#)', async (value, code, text) => {
     const fetchMock = stubApi({ write: () => errorBody(422, code) });
     await openAt('/projects/1');
+    await openForm();
     expect(titleField().getAttribute('maxlength')).toBeNull();
 
     type(value);
@@ -338,21 +351,23 @@ describe('AC-8 a project that is not stored', () => {
     expect(back()).toBeTruthy();
   });
 
-  test.each(['abc', '-1', '12345678901'])('shows the missing state for /projects/%s without a request', async (segment) => {
+  test.each(['abc', '-1', '12345678901'])('shows the missing state for /projects/%s with no issue request', async (segment) => {
     const fetchMock = stubApi();
     await openAt(`/projects/${segment}`);
 
     expect(document.activeElement).toBe(screen.getByText(GONE));
     noForm();
     expect(back()).toBeTruthy();
-    expect(fetchMock).not.toHaveBeenCalled();
+    // The list for the dock is the only request.
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(['/api/projects']);
   });
 
   test.each(['7', '0', '2147483648'])('asks the server about /projects/%s and shows the missing state', async (segment) => {
     const fetchMock = stubApi();
     await openAt(`/projects/${segment}`);
 
-    expect(fetchMock.mock.calls[0][0]).toBe(`/api/projects/${segment}/issues`);
+    const issueRequests = fetchMock.mock.calls.filter(([url]) => String(url).includes('/issues'));
+    expect(issueRequests.map(([url]) => url)).toEqual([`/api/projects/${segment}/issues`]);
     expect(document.activeElement).toBe(screen.getByText(GONE));
     noForm();
     expect(back()).toBeTruthy();
@@ -364,7 +379,8 @@ describe('AC-9 a nonempty project cannot be deleted', () => {
     stubApi({ write: () => errorBody(409, 'project_not_empty') });
     await openAt('/');
 
-    await activate(screen.getByRole('button', { name: 'Delete Alpha' }));
+    await activate(screen.getByRole('button', { name: 'More actions for Alpha' }));
+    await activate(screen.getByRole('menuitem', { name: 'Delete' }));
     await activate(screen.getByRole('button', { name: 'Delete' }));
 
     const dialog = screen.getByRole('dialog');
@@ -374,7 +390,7 @@ describe('AC-9 a nonempty project cannot be deleted', () => {
 
     await activate(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete Alpha' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More actions for Alpha' }));
     expect(projectNames()).toEqual(['Beta', 'Alpha']);
   });
 });
@@ -454,11 +470,23 @@ describe('AC-13 keyboard use and accessible structure', () => {
   test('labels the field, links the feedback and keeps the controls in order', async () => {
     stubApi();
     await openAt('/projects/1');
+    await openForm();
 
     expect(titleField().getAttribute('aria-describedby')).toBe(status().id);
     expect(createButton().type).toBe('submit');
     const controls = [...document.querySelectorAll('a[href], input, button')];
-    expect(controls).toEqual([back(), titleField(), createButton()]);
+    const dockNav = screen.getByRole('navigation', { name: 'Projects' });
+    expect(controls).toEqual([
+      screen.getByRole('link', { name: 'Workboard' }),
+      screen.getByRole('button', { name: 'Theme' }),
+      back(),
+      screen.getByRole('button', { name: 'Close' }),
+      titleField(),
+      screen.getByRole('button', { name: 'Cancel' }),
+      createButton(),
+      ...within(dockNav).getAllByRole('link'),
+      within(dockNav).getByRole('button', { name: 'New project' }),
+    ]);
     for (const control of controls) expect(control.getAttribute('tabindex')).toBeNull();
   });
 });

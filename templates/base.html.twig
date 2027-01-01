@@ -5,6 +5,18 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>{% block title %}Workboard{% endblock %}</title>
         <link rel="icon" href="data:,">
+        {# Static text, nothing interpolated: it sets the theme before the first paint. The choice is one of three words; anything else, or a storage that throws, is the operating system's. A later Content-Security-Policy must allow this script. #}
+        <script>
+            (function () {
+                var theme = '';
+                try { theme = localStorage.getItem('workboard.theme') || ''; } catch (e) {}
+                if (theme !== 'light' && theme !== 'dark') {
+                    try { theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) { theme = 'light'; }
+                }
+                document.documentElement.setAttribute('data-theme', theme);
+            })();
+        </script>
+        <link rel="stylesheet" href="/build/app.css">
     </head>
     <body>
         {% block body %}{% endblock %}

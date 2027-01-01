@@ -42,7 +42,79 @@ final class ProjectApiTest extends WebTestCase
         self::assertSame(['project' => ['id' => 1, 'name' => 'Alpha']], $this->json());
 
         $this->client->request('GET', '/api/projects');
-        self::assertSame(['projects' => [['id' => 1, 'name' => 'Alpha']]], $this->json());
+        self::assertSame(['projects' => [['id' => 1, 'name' => 'Alpha', 'issueCount' => 0]]], $this->json());
+    }
+
+    /**
+     * AC-15: the list carries each project's issue count, as an integer:
+     * 0, 1 and 2 issues, also in a new request after a reboot.
+     */
+    public function testListCarriesTheIssueCountOfEachProject(): void
+    {
+        $this->post('Empty');
+        $this->post('One');
+        $this->post('Two');
+        $this->postIssue(2, 'First');
+        $this->postIssue(3, 'First');
+        $this->postIssue(3, 'Second');
+
+        $expected = [
+            'projects' => [
+                ['id' => 3, 'name' => 'Two', 'issueCount' => 2],
+                ['id' => 2, 'name' => 'One', 'issueCount' => 1],
+                ['id' => 1, 'name' => 'Empty', 'issueCount' => 0],
+            ],
+        ];
+        $this->client->request('GET', '/api/projects');
+        self::assertSame($expected, $this->json());
+
+        self::ensureKernelShutdown();
+        $client = static::createClient();
+        $client->request('GET', '/api/projects');
+        self::assertSame(
+            $expected,
+            json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR),
+        );
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function projectCounts(): iterable
+    {
+        yield 'one project' => [1];
+        yield 'five projects' => [5];
+    }
+
+    /** AC-15: the list costs one database query, whatever the number of projects. */
+    #[DataProvider('projectCounts')]
+    public function testListReadsTheProjectsAndTheirCountsWithOneQuery(int $projects): void
+    {
+        for ($id = 1; $id <= $projects; ++$id) {
+            $this->post("Project $id");
+            $this->postIssue($id, 'An issue');
+        }
+
+        $this->client->request('GET', '/api/projects');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertCount($projects, $this->json()['projects']);
+        $holder = static::getContainer()->get('doctrine.debug_data_holder');
+        self::assertCount(1, $holder->getData()['default'] ?? []);
+    }
+
+    public function testNewAndRenamedProjectsKeepTheirAnswersWithoutACount(): void
+    {
+        $this->post('Alpha');
+        self::assertSame(['project' => ['id' => 1, 'name' => 'Alpha']], $this->json());
+
+        $this->client->request(
+            'PATCH',
+            '/api/projects/1',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            '{"name": "Beta"}',
+        );
+        self::assertSame(['project' => ['id' => 1, 'name' => 'Beta']], $this->json());
     }
 
     /** @return iterable<string, array{string, string}> */
@@ -153,7 +225,10 @@ final class ProjectApiTest extends WebTestCase
 
         $body = json_decode($client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame(
-            ['projects' => [['id' => 2, 'name' => 'Beta'], ['id' => 1, 'name' => 'Alpha']]],
+            ['projects' => [
+                ['id' => 2, 'name' => 'Beta', 'issueCount' => 0],
+                ['id' => 1, 'name' => 'Alpha', 'issueCount' => 0],
+            ]],
             $body,
         );
     }
@@ -299,6 +374,18 @@ final class ProjectApiTest extends WebTestCase
             [],
             ['CONTENT_TYPE' => 'application/json'],
             json_encode(['name' => $name], JSON_THROW_ON_ERROR),
+        );
+    }
+
+    private function postIssue(int $projectId, string $title): void
+    {
+        $this->client->request(
+            'POST',
+            "/api/projects/$projectId/issues",
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            json_encode(['title' => $title], JSON_THROW_ON_ERROR),
         );
     }
 
