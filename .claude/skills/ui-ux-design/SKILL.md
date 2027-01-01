@@ -32,10 +32,23 @@ how it looks and behaves.
 1. Read the draft spec and the current screens. Name the user, the main task
    and what the user must understand first. Keep an existing identity;
    redesign only what you were asked to redesign.
-2. Without an identity, choose one direction that fits this product and its
-   users, and say why. Make it original: do not copy another product or fall
-   back on a generic template look.
-3. Build one direction, not a set of variants, in
+2. If you were given visual references (mockups, screenshots, existing screens
+   or prototypes), open them before you write HTML. Note what to preserve from
+   each: layout, hierarchy, typography, colour and interaction.
+   - Follow a design the user chose. From inspiration, take the qualities that
+     help the main task, not the whole look. If you cannot tell which it is,
+     treat it as inspiration and say so.
+   - Project constraints, accessibility and the draft spec win over a
+     reference. A feature that only a reference shows is not in scope: leave it
+     out of the prototype, and do not ask about it.
+   - Rebuild the interface with real text and controls. Never put a screenshot
+     in place of working UI.
+   - If you cannot open a reference, list it under "Not verified". Never
+     describe it as seen.
+3. Without an identity or a chosen design, choose one direction that fits this
+   product and its users, and say why. Make it original: do not copy another
+   product or fall back on a generic template look.
+4. Build one direction, not a set of variants, in
    `docs/work/<slug>/design/index.html`:
    - one self-contained file with inline CSS and JS and local sample data:
      no CDN, remote font, live API or build step, and no real personal data;
@@ -45,9 +58,11 @@ how it looks and behaves.
      nothing. If a state cannot be reached by use, add a small switcher,
      outside the product UI, labelled as part of the prototype;
    - colour, typography and spacing are CSS custom properties.
-4. Do not add features, fields or rules that the draft does not have. Return
-   those ideas, and any decision only the user can make, as questions.
-5. Write `docs/work/<slug>/design/README.md`, about one page:
+5. Do not add features, fields or rules that the draft does not have. Ask only
+   when an ambiguity materially affects an existing requirement, usability,
+   accessibility or a decision you cannot reasonably make from what you were
+   given.
+6. Write `docs/work/<slug>/design/README.md`, about one page:
 
 ```
 # Design: <title>
@@ -56,6 +71,9 @@ Prototype: index.html (open it in a browser)
 
 ## Decisions
 - <decision, and the user need behind it>
+
+## References (leave out if there were none)
+- <name>, <chosen design | inspiration>: keeps <what>; differs in <what, why>
 
 ## How it helps the main task
 - Layout: <why>
@@ -79,11 +97,14 @@ Prototype: index.html (open it in a browser)
 
    Tie each check to a criterion in the draft. A visual check of behaviour the
    draft already has may be marked `proposed`: the dispatcher adds it to the
-   criteria before approval. Anything else with no criterion is a question for
-   the user, not a new requirement.
-6. Look at the prototype in a browser at a narrow and a wide width if you have
-   a browser tool. If not, say so under "Not verified". Reading the code or
-   testing the DOM is not a visual inspection: never report it as one.
+   criteria before approval. Anything else with no criterion is not a new
+   requirement: leave it out, or ask as step 5 allows.
+7. Look at the prototype in a browser at a narrow and a wide width if you have
+   a browser tool. Compare it with each reference you opened, at a size close
+   to the reference's. Fix unintended differences in one pass, then record the
+   meaningful ones that remain under "References". Without a browser tool, say
+   so under "Not verified". Reading the code or testing the DOM is not a visual
+   inspection: never report it as one.
 
 ## Building (Implementer)
 

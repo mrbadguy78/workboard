@@ -45,9 +45,10 @@ what it returned or wrote. If you cannot tell, ask the user.
 1. `pod.py plan-reserve <project> --role product --dispatch-id <id>`, then
    start Product. It drafts one PRD: problem, requirements, non-goals,
    numbered acceptance criteria.
-2. Ask the user every material question in one batch. Reserve once more for
-   the revision. If blocking ambiguity remains, give the user the exact
-   missing information and stop. Do not invent requirements.
+2. Ask the user every material question in one batch, with any about visual
+   references (see Design). Reserve once more for the revision. If blocking
+   ambiguity remains, give the user the exact missing information and stop. Do
+   not invent requirements.
 3. The user approves what to build, together with the prototype if there is
    one (see Design). Commit the PRD, then `pod.py approve-spec <path>` (only
    with the user's yes).
@@ -62,9 +63,20 @@ an approved pattern reuses it directly: name that screen in the PRD.
   reuse them: do not start the Designer again. If only one is there, ask the
   user.
 - Otherwise start Product Designer once. Give it the PRD draft, the current
-  screens or source, the relevant user tasks, the constraints and any existing
-  identity. This is your own convention: no `plan-reserve`, no controller
-  record.
+  screens or source, the relevant user tasks, the constraints, any existing
+  identity and the relevant visual references. This is your own convention: no
+  `plan-reserve`, no controller record.
+- Visual references are mockups, screenshots, existing screens or prototypes
+  that the user selected. Pass each as a path or URL the Designer can open, not
+  as your description, and say whether the user chose it as the design or gave
+  it as inspiration. For an image that is only in the chat, ask for a file in
+  step 2. If you get none, tell the Designer it was not available.
+- For a new identity or a substantial redesign without references, you may
+  offer one visual study of the key screen in step 2, if it would help and this
+  session already has a tool that can make it. Make it once, with sample data,
+  and pass it as inspiration unless the user chose it. It is not a deliverable
+  and needs no approval: do not commit it or wait for feedback on it. If the
+  user does not accept the offer, or it fails, start the Designer without it.
 - Before step 3, add a few observable visual requirements from the design to
   the PRD's numbered acceptance criteria, yourself: no extra Product dispatch
   or approval step. For example: at 360 CSS px a long issue title wraps, the
