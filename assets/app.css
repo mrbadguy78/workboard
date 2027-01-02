@@ -41,13 +41,23 @@ html { font-size: 62.5%; }
   color-scheme: dark;
 }
 /* The sheet stays paper-coloured in both themes. */
-[data-theme=dark] :is(.sheet, .pline:is(:hover, :has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename))) {
+[data-theme=dark] :is(.sheet, .pline:is(:has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename))) {
   --ink: #1a1513; --ink-2: #57504a; --ink-3: #6f675f;
   --line: #c2bab1; --surface: #f9eee4; --surface-line: transparent;
   --hover: rgb(40 24 10 / .06); --press: rgb(40 24 10 / .12);
   --bar-off: #b3a99e; --danger: #b3261e;
   --type-epic: #7546b8; --type-story: #2f7a4b; --type-task: #2f62b0; --type-bug: #b5382f;
   color-scheme: light;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-theme=dark] .pline:hover {
+    --ink: #1a1513; --ink-2: #57504a; --ink-3: #6f675f;
+    --line: #c2bab1; --surface: #f9eee4; --surface-line: transparent;
+    --hover: rgb(40 24 10 / .06); --press: rgb(40 24 10 / .12);
+    --bar-off: #b3a99e; --danger: #b3261e;
+    --type-epic: #7546b8; --type-story: #2f7a4b; --type-task: #2f62b0; --type-bug: #b5382f;
+    color-scheme: light;
+  }
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -196,9 +206,14 @@ p.note:empty { display: none; }
 .pline .name { font-size: var(--t-name); font-weight: var(--w-name); line-height: 1.25; max-width: 100%; overflow-wrap: anywhere; }
 .pline .name::after { content: ''; position: absolute; inset: 0; }
 .pline .name:focus-visible { outline: none; } .pline .name:focus-visible::after { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: .6rem; }
-.pline:is(:hover, :has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename)) { background: var(--surface); box-shadow: 0 0 0 1px var(--surface-line), var(--shadow-m); }
-.pline:is(:hover, :has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename))::before { content: ''; position: absolute; z-index: -1; left: -.7rem; top: 1rem; width: 1.8rem; height: 3rem; border-radius: .5rem; background: var(--orange); }
-.pline:is(:hover, :has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename)) > .i { color: var(--orange); }
+.pline:is(:has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename)) { background: var(--surface); box-shadow: 0 0 0 1px var(--surface-line), var(--shadow-m); }
+.pline:is(:has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename))::before { content: ''; position: absolute; z-index: -1; left: -.7rem; top: 1rem; width: 1.8rem; height: 3rem; border-radius: .5rem; background: var(--orange); }
+.pline:is(:has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename)) > .i { color: var(--orange); }
+@media (hover: hover) and (pointer: fine) {
+  .pline:hover { background: var(--surface); box-shadow: 0 0 0 1px var(--surface-line), var(--shadow-m); }
+  .pline:hover::before { content: ''; position: absolute; z-index: -1; left: -.7rem; top: 1rem; width: 1.8rem; height: 3rem; border-radius: .5rem; background: var(--orange); }
+  .pline:hover > .i { color: var(--orange); }
+}
 .pline .more { font-size: 1.8rem; }
 .pline:has(.rename) { padding: 1rem .8rem; }
 .pline:has(.rename) > .i { align-self: start; margin-top: 2rem; }

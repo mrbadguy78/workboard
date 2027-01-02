@@ -141,6 +141,11 @@ describe('AC-2 create a project', () => {
     expect(document.activeElement).toBe(within(screen.getByRole('list', { name: 'Projects' })).getByRole('link', { name: 'Alpha' }));
     expect(screen.queryByText('No projects yet.')).toBeNull();
     expect(posts(fetchMock)).toHaveLength(1);
+
+    await openForm();
+    expect(nameField().value).toBe('');
+    expect(nameField().getAttribute('aria-invalid')).toBeNull();
+    expect(feedback().textContent).toBe('');
   });
 
   test('sends the raw field value as JSON and leaves trimming to the server', async () => {
