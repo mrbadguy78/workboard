@@ -257,9 +257,8 @@ describe('AC-3 create an issue', () => {
     expect(issueTitles()).toEqual(['Fix login', 'Older']);
     expect(toast().textContent).toBe('Issue "Fix login" created.');
     expect(status().textContent).toBe('');
-    expect(titleField().value).toBe('');
-    expect(titleField().getAttribute('aria-invalid')).toBeNull();
-    expect(document.activeElement).toBe(titleField());
+    expect(screen.queryByLabelText('Issue title')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Task AL-100 Fix login' }));
     const [url, init] = fetchMock.mock.calls.find(([, options]) => options?.method === 'POST')!;
     expect(url).toBe('/api/projects/1/issues');
     expect(init!.body).toBe(JSON.stringify({ title: 'Fix login' }));
@@ -311,7 +310,7 @@ describe('AC-7 create with type and description', () => {
     expect(screen.queryByRole('article')).toBeNull();
   });
 
-  test('sends the type and the description, then empties the form with Task chosen and focus in the title', async () => {
+  test('sends the type and the description, then closes the form, focuses the new row and reopens it empty', async () => {
     const fetchMock = stubApi();
     await openAt('/projects/1');
     await openForm();
@@ -326,10 +325,13 @@ describe('AC-7 create with type and description', () => {
     expect(screen.queryByRole('article')).toBeNull();
     expect(toast().textContent).toBe('Issue "Crash" created.');
     expect(status().textContent).toBe('');
+    expect(screen.queryByLabelText('Issue title')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Bug AL-100 Crash' }));
+
+    await openForm();
     expect(titleField().value).toBe('');
     expect(descriptionField().value).toBe('');
     expect(chosenType()).toBe('Task');
-    expect(document.activeElement).toBe(titleField());
   });
 
   test.each([

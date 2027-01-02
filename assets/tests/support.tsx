@@ -275,12 +275,15 @@ export function type(field: HTMLInputElement, value: string) {
 }
 
 export async function createProjectNamed(value: string) {
+  // A success closes the form: the next one opens it again.
+  if (!screen.queryByLabelText('Project name')) await act(async () => void fireEvent.click(newProjectButton()));
   const field = projectNameField();
   type(field, value);
   await submitForm(field);
 }
 
 export async function createIssueTitled(value: string) {
+  if (!screen.queryByLabelText('Issue title')) await act(async () => void fireEvent.click(newIssueButton()));
   const field = issueTitleField();
   type(field, value);
   await submitForm(field);

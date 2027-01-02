@@ -64,6 +64,8 @@ async function openForm() {
 
 // Returns what the field holds after typing: a text input drops line breaks.
 async function submit(value: string): Promise<string> {
+  // A success closes the form: the next one opens it again.
+  if (!screen.queryByLabelText('Project name')) await openForm();
   const field = nameField();
   fireEvent.change(field, { target: { value } });
   const typed = field.value;
@@ -122,7 +124,7 @@ describe('AC-1 empty state', () => {
 });
 
 describe('AC-2 create a project', () => {
-  test('lists the new project first, confirms it, empties and focuses the field', async () => {
+  test('lists the new project first, confirms it, closes the form and focuses its link', async () => {
     const fetchMock = stubApi((_url, init) =>
       init?.method === 'POST'
         ? json(201, { project: { id: 2, name: 'Alpha' } })
@@ -135,11 +137,15 @@ describe('AC-2 create a project', () => {
     expect(listedNames()).toEqual(['Alpha', 'Zed']);
     expect(toast().textContent).toBe('Project "Alpha" created.');
     expect(feedback().textContent).toBe('');
-    expect(nameField().value).toBe('');
-    expect(document.activeElement).toBe(nameField());
+    expect(screen.queryByLabelText('Project name')).toBeNull();
+    expect(document.activeElement).toBe(within(screen.getByRole('list', { name: 'Projects' })).getByRole('link', { name: 'Alpha' }));
     expect(screen.queryByText('No projects yet.')).toBeNull();
-    expect(nameField().getAttribute('aria-invalid')).toBeNull();
     expect(posts(fetchMock)).toHaveLength(1);
+
+    await openForm();
+    expect(nameField().value).toBe('');
+    expect(nameField().getAttribute('aria-invalid')).toBeNull();
+    expect(feedback().textContent).toBe('');
   });
 
   test('sends the raw field value as JSON and leaves trimming to the server', async () => {
@@ -285,7 +291,7 @@ describe('AC-5 duplicate name is rejected', () => {
     expect(nameField().getAttribute('aria-invalid')).toBe('true');
 
     await submit('Beta');
-    expect(nameField().getAttribute('aria-invalid')).toBeNull();
+    expect(screen.queryByLabelText('Project name')).toBeNull();
     expect(toast().textContent).toBe('Project "Beta" created.');
     expect(feedback().textContent).toBe('');
   });

@@ -257,11 +257,15 @@ export function ProjectPage({
       return;
     }
     count.current += 1;
-    setIssues((current) => [result.issue, ...current]);
-    latestStore.current.setCount(projectId, count.current);
-    setValues(EMPTY_VALUES);
-    setFeedback(NO_FEEDBACK);
-    focusField(undefined);
+    // The form is gone and the issue listed before its row takes the focus.
+    flushSync(() => {
+      setSheet(NOTHING);
+      setIssues((current) => [result.issue, ...current]);
+      latestStore.current.setCount(projectId, count.current);
+      setValues(EMPTY_VALUES);
+      setFeedback(NO_FEEDBACK);
+    });
+    document.getElementById(issueRowId(result.issue.id))?.focus();
     onSuccess(`Issue "${result.issue.title}" created.`);
   }
 

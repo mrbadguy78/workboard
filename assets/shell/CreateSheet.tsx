@@ -32,7 +32,7 @@ type Props = {
 
 /**
  * The form drawn as the page's active sheet, to create a project or an issue and to edit an issue:
- * heading and close button, a labelled serif field, the message, Cancel and the orange button.
+ * heading and close button, a labelled title field, the message, Cancel and the orange button.
  */
 export function CreateSheet(props: Props) {
   const { heading, fieldLabel, submitLabel, fieldId, messageId, fieldRef, value, message, rejected } = props;

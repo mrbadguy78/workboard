@@ -1,5 +1,4 @@
 @font-face { font-family: Geist; src: url(/fonts/geist.woff2) format('woff2'); font-weight: 100 900; font-display: block; }
-@font-face { font-family: Newsreader; src: url(/fonts/newsreader.woff2) format('woff2'); font-weight: 200 800; font-display: block; }
 
 /*
  * The identity of Workboard, ported from the approved prototype.
@@ -25,7 +24,8 @@ html { font-size: 62.5%; }
   --sans: Geist, system-ui, sans-serif;
   --ease: cubic-bezier(.2, .8, .2, 1);
 
-  --t-brand: 1.9rem; --t-h1: 2.8rem; --t-row: 1.55rem; --t-title: 2.6rem; --t-body: 1.5rem; --t-ui: 1.5rem;
+  --t-brand: 1.9rem; --t-h1: 2.8rem; --t-row: 1.55rem; --t-name: 1.6rem; --t-input: 1.8rem; --t-title: 2.2rem; --t-body: 1.5rem; --t-ui: 1.5rem;
+  --w-name: 600; --w-input: 500; --w-title: 600;
   color-scheme: light;
 }
 [data-theme=dark] {
@@ -40,14 +40,24 @@ html { font-size: 62.5%; }
   --shadow-s: 0 0 transparent; --shadow-m: 0 4px 16px rgb(0 0 0 / .35); --shadow-l: 0 16px 44px rgb(0 0 0 / .55);
   color-scheme: dark;
 }
-/* The active sheet stays paper-coloured in both themes. */
-[data-theme=dark] .sheet {
+/* The sheet stays paper-coloured in both themes. */
+[data-theme=dark] :is(.sheet, .pline:is(:has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename))) {
   --ink: #1a1513; --ink-2: #57504a; --ink-3: #6f675f;
   --line: #c2bab1; --surface: #f9eee4; --surface-line: transparent;
   --hover: rgb(40 24 10 / .06); --press: rgb(40 24 10 / .12);
   --bar-off: #b3a99e; --danger: #b3261e;
   --type-epic: #7546b8; --type-story: #2f7a4b; --type-task: #2f62b0; --type-bug: #b5382f;
   color-scheme: light;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-theme=dark] .pline:hover {
+    --ink: #1a1513; --ink-2: #57504a; --ink-3: #6f675f;
+    --line: #c2bab1; --surface: #f9eee4; --surface-line: transparent;
+    --hover: rgb(40 24 10 / .06); --press: rgb(40 24 10 / .12);
+    --bar-off: #b3a99e; --danger: #b3261e;
+    --type-epic: #7546b8; --type-story: #2f7a4b; --type-task: #2f62b0; --type-bug: #b5382f;
+    color-scheme: light;
+  }
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -127,7 +137,7 @@ p.note:empty { display: none; }
 .open { position: relative; z-index: 0; isolation: isolate; }
 .list .open { margin: .7rem -.4rem .8rem -.4rem; }
 .ic { width: 3.6rem; height: 3.6rem; display: grid; place-items: center; border-radius: .8rem; font-size: 1.8rem; }
-.title { font: 620 var(--t-title)/1.1 Newsreader, Georgia, serif; font-variation-settings: 'opsz' 30; letter-spacing: -.004em; overflow-wrap: anywhere; text-wrap: pretty; }
+.title { font: var(--w-title) var(--t-title)/1.2 var(--sans); letter-spacing: -.004em; overflow-wrap: anywhere; text-wrap: pretty; }
 .field-label { display: block; font-size: 1.4rem; font-weight: 500; color: var(--ink-2); margin-top: 1rem; }
 .field { display: block; width: 100%; border: 0; border-radius: 0; background: none; padding: .4rem 0 .6rem; outline: none; caret-color: var(--orange); box-shadow: 0 1px 0 var(--ink-3); }
 .field:focus { box-shadow: 0 2px 0 var(--ink); }
@@ -139,7 +149,7 @@ p.note:empty { display: none; }
 .editor .kind { font-size: 1.5rem; font-weight: 450; color: var(--ink-2); display: flex; align-items: center; height: 2.4rem; }
 .editor .kind h3 { font: inherit; }
 .editor .kind .ic { margin: 0 -.4rem 0 auto; font-size: 1.5rem; color: var(--ink-2); }
-.editor .title { margin-top: .5rem; line-height: 1.15; min-height: 1.15em; }
+.editor .title { margin-top: .5rem; font-size: var(--t-input); font-weight: var(--w-input); line-height: 1.3; min-height: 1.3em; }
 .foot { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem 0; border-top: 1px solid var(--line); margin-top: 1.4rem; padding-top: 1.2rem; }
 .editor .foot { border-top: 0; margin-top: 1rem; padding-top: 0; }
 .foot .end { margin-left: auto; display: flex; align-items: center; gap: 1.2rem; }
@@ -188,26 +198,29 @@ p.note:empty { display: none; }
 .entry .count { grid-column: 2; }
 .entry .more { grid-column: 3; grid-row: 1; z-index: 1; font-size: 2rem; }
 .count { color: var(--ink-2); font-size: 1.4rem; margin-top: .2rem; }
-.proj { padding: 1.8rem 2rem 1.4rem 2.2rem; column-gap: 1.8rem; }
-.proj::before { left: -1.1rem; top: 1.6rem; height: 3.6rem; }
-.proj > .i { font-size: 3.4rem; margin: .3rem 0 0 -.2rem; }
-.proj .name { font-family: Newsreader, Georgia, serif; font-weight: 620; font-size: 3.5rem; line-height: 1.1; font-variation-settings: 'opsz' 30; letter-spacing: -.004em; overflow-wrap: anywhere; border-radius: .4rem; }
-.proj .count { font-size: var(--t-body); margin-top: .6rem; color: var(--ink); }
-.proj .rename .field { font-family: Newsreader, Georgia, serif; font-weight: 620; font-size: 2.8rem; line-height: 1.15; font-variation-settings: 'opsz' 30; }
-.pline { position: relative; min-height: 6.2rem; padding: .7rem .6rem .7rem 0; align-content: center; }
-.pline > .i { font-size: 2.4rem; width: 3.6rem; align-self: center; }
+/* Every row is flat and alike. A row is lifted into a sheet only while it is used; its box stays put. */
+.shelf .line { position: relative; z-index: 0; isolation: isolate; margin: 0 -.8rem; }
+.pline { position: relative; color: var(--ink); border-radius: 1rem; min-height: 5rem; padding: .5rem .8rem; align-content: center; }
+.pline > .i { font-size: 1.9rem; width: 3.6rem; align-self: center; }
 .pline .more { grid-row: 1 / span 2; align-self: center; }
-.pline .name { font-size: 2.1rem; font-weight: 600; line-height: 1.25; max-width: 100%; overflow-wrap: anywhere; }
+.pline .name { font-size: var(--t-name); font-weight: var(--w-name); line-height: 1.25; max-width: 100%; overflow-wrap: anywhere; }
 .pline .name::after { content: ''; position: absolute; inset: 0; }
 .pline .name:focus-visible { outline: none; } .pline .name:focus-visible::after { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: .6rem; }
-.pline:has(.name:hover) { background: var(--hover); }
-.pline .more { font-size: 2rem; }
-.pline:has(.rename) { padding: 1rem .6rem 1rem 0; }
-.pline:has(.rename) > .i { align-self: start; margin-top: 2.2rem; }
+.pline:is(:has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename)) { background: var(--surface); box-shadow: 0 0 0 1px var(--surface-line), var(--shadow-m); }
+.pline:is(:has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename))::before { content: ''; position: absolute; z-index: -1; left: -.7rem; top: 1rem; width: 1.8rem; height: 3rem; border-radius: .5rem; background: var(--orange); }
+.pline:is(:has(:focus-visible), :has(:active), :has([aria-expanded=true]), :has(.rename)) > .i { color: var(--orange); }
+@media (hover: hover) and (pointer: fine) {
+  .pline:hover { background: var(--surface); box-shadow: 0 0 0 1px var(--surface-line), var(--shadow-m); }
+  .pline:hover::before { content: ''; position: absolute; z-index: -1; left: -.7rem; top: 1rem; width: 1.8rem; height: 3rem; border-radius: .5rem; background: var(--orange); }
+  .pline:hover > .i { color: var(--orange); }
+}
+.pline .more { font-size: 1.8rem; }
+.pline:has(.rename) { padding: 1rem .8rem; }
+.pline:has(.rename) > .i { align-self: start; margin-top: 2rem; }
 .pline:has(.rename) .count { margin-top: .6rem; }
 .rename { display: block; }
 .rename .field-label { margin-top: 0; }
-.rename .field { font-size: 2.1rem; font-weight: 600; }
+.rename .field { font-size: var(--t-input); font-weight: var(--w-input); }
 .rename-actions { display: flex; justify-content: flex-end; gap: .8rem; margin-top: .8rem; }
 .shelf .editor { padding: 1.4rem 2rem 1.4rem 2.2rem; }
 
@@ -221,9 +234,7 @@ p.note:empty { display: none; }
 .dock .i { font-size: 1.8rem; }
 .dock li a:hover, .dock .add:hover { background: rgb(255 255 255 / .07); }
 .dock [aria-current] { background: var(--dock-on); font-weight: 600; font-size: 1.5rem; }
-/* The overview's active project is not the current page: it gets weight and a fainter ground, not only orange. */
-.dock [data-active], .dock li a[data-active]:hover { background: rgb(255 255 255 / .12); font-weight: 600; }
-.dock :is([aria-current], [data-active]) .i { color: var(--orange); }
+.dock [aria-current] .i { color: var(--orange); }
 .dock li a[aria-current]:hover { background: var(--dock-on); }
 .dock :focus-visible { outline-color: #fff; outline-offset: -2px; }
 .dock-note { padding: 0 1.2rem; font-size: 1.4rem; color: #f7f5f2; white-space: nowrap; }
@@ -282,7 +293,7 @@ p.note:empty { display: none; }
 
 /* Narrow windows */
 @media (max-width: 43.75em) {
-  :root { --gutter: 1.6rem; --t-brand: 1.8rem; --t-h1: 2.4rem; --t-row: 1.5rem; --t-title: 2.4rem; }
+  :root { --gutter: 1.6rem; --t-brand: 1.8rem; --t-h1: 2.4rem; --t-row: 1.5rem; --t-name: 1.5rem; }
   html { scroll-padding-bottom: 8rem; }
   .top { padding: 0 1rem 0 1.6rem; } .brand { gap: 1rem; } .brand-heading { margin: 0; } .logo { width: 3rem; height: 1.7rem; margin: 0; }
   .me { width: 4.4rem; height: 4.4rem; }
@@ -300,14 +311,13 @@ p.note:empty { display: none; }
   .issue { padding: .8rem 1.4rem 1.4rem; }
   .pick > .i:last-child { display: none; }
   .list .open, .shelf .open, .list .open.new { margin-left: 0; margin-right: 0; }
-  .sheet::before, .proj::before { left: -.7rem; top: 1rem; height: 3rem; width: 1.8rem; border-radius: .5rem; }
+  .sheet::before { left: -.7rem; top: 1rem; height: 3rem; width: 1.8rem; border-radius: .5rem; }
   .ic { width: 4.4rem; height: 4.4rem; }
   .editor, .shelf .editor { padding: 1.2rem 1.4rem 1.4rem; } .editor .kind .ic { margin-right: -.8rem; }
   .foot .end { width: 100%; gap: 1rem; } .foot .go { flex: 1; height: 4.4rem; }
   .empty { padding-top: 5rem; }
   .projects .bar { flex-wrap: nowrap; min-height: 0; } .projects .bar h2 { flex: 1; }
-  .proj { padding: 1.4rem 1.4rem 1.2rem; column-gap: 1.2rem; } .proj > .i { font-size: 2.6rem; width: 2.6rem; margin: .2rem 0 0; } .proj .name { font-size: 3rem; } .proj .count { grid-column: 1 / 3; }
-  .pline { min-height: 5.8rem; padding-right: 0; column-gap: 1.2rem; } .pline > .i { font-size: 2.2rem; width: 2.6rem; } .pline .name { font-size: 1.9rem; }
+  .pline { min-height: 4.8rem; column-gap: 1.2rem; } .pline > .i { font-size: 1.8rem; width: 2.6rem; }
   .dock { height: 5.6rem; } .dock li a, .dock .add { height: 4.4rem; } .dock li a, .dock [aria-current] { padding: 0 1.2rem; } .dock li span { max-width: 9rem; } .dock .add { width: 4.4rem; }
   .fade { height: 8.4rem; }
   .toast { --dock-height: 5.6rem; }
@@ -338,8 +348,8 @@ p.note:empty { display: none; }
   .entry .more { grid-column: 2; grid-row: 1; }
   .entry .name, .entry .rename, .entry .count { grid-column: 1 / -1; }
   .pline:has(.rename) > .i { margin: 0; }
-  .proj { padding: 10px 10px 10px 12px; }
-  .pline { padding: 8px 0; }
+  .shelf .line { margin: 0; }
+  .pline { padding: 8px; }
   .editor, .shelf .editor { padding: 10px 10px 10px 12px; }
   .issue-row { padding: 8px 2px; flex-wrap: wrap; gap: 4px 8px; }
   .issue-title { flex-basis: 100%; }

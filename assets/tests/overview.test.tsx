@@ -38,8 +38,8 @@ import {
 const ALPHA = { id: 1, name: 'Alpha' };
 const BETA = { id: 2, name: 'Beta' };
 
-const sheets = () => within(overviewList()).getAllByRole('listitem').filter((item) => item.dataset.active === 'true');
-const sheetNames = () => sheets().map((item) => item.querySelector('a')?.textContent);
+const rowClasses = () => within(overviewList()).getAllByRole('listitem').map((item) => [item.className, item.querySelector('.entry')!.className, item.dataset.active]);
+const FLAT = ['line', 'pline entry', undefined];
 const countOf = (name: string) => rowLink(name).closest('li')!.querySelector('[data-count]')!.textContent;
 const iconOf = (name: string) => rowLink(name).closest('li')!.querySelector('svg[data-icon]')!.getAttribute('data-icon');
 const form = () => screen.getByRole('form', { name: 'New project' });
@@ -53,67 +53,29 @@ beforeAll(polyfillDialog);
 
 afterEach(resetBrowser);
 
-describe('AC-4 one active sheet at a time', () => {
-  test('makes the project opened last the sheet, and the others flat rows in list order', async () => {
-    localStorage.setItem(LAST_PROJECT_KEY, '1');
-    fakeServer({ projects: [ALPHA, BETA] });
-
-    await openAt('/');
-
-    expect(rowNames()).toEqual(['Beta', 'Alpha']);
-    expect(sheetNames()).toEqual(['Alpha']);
-  });
-
+describe('AC-4 equal, flat rows', () => {
   test.each([
     ['nothing was opened yet', null],
-    ['the opened project is gone', '9'],
-    ['the stored value is text', 'Alpha'],
-    ['the stored value has a leading zero', '01'],
-    ['the stored value is an exponent', '1e3'],
-    ['the stored value is too long', '12345678901'],
-    ['the stored value is empty', ''],
-  ])('makes the first project the sheet when %s', async (_what, stored) => {
+    ['a project was opened before', '1'],
+  ])('selects no project when %s', async (_what, stored) => {
     if (stored !== null) localStorage.setItem(LAST_PROJECT_KEY, stored);
     fakeServer({ projects: [ALPHA, BETA] });
 
     await openAt('/');
 
-    expect(sheetNames()).toEqual(['Beta']);
+    expect(rowNames()).toEqual(['Beta', 'Alpha']);
+    expect(rowClasses()).toEqual([FLAT, FLAT]);
   });
 
-  test('remembers a project once its page has loaded, and shows it as the sheet on return', async () => {
+  test('selects no project on return from a project page, and remembers none', async () => {
     fakeServer({ projects: [ALPHA, BETA] });
     await openAt('/');
-    expect(sheetNames()).toEqual(['Beta']);
 
     await activate(rowLink('Alpha'));
-    expect(localStorage.getItem(LAST_PROJECT_KEY)).toBe('1');
     await activate(screen.getByRole('link', { name: 'Back to projects' }));
 
-    expect(sheetNames()).toEqual(['Alpha']);
-    expect(rowNames()).toEqual(['Beta', 'Alpha']);
-    await reloadPage();
-    expect(sheetNames()).toEqual(['Alpha']);
-  });
-
-  test('does not remember a project whose page did not load', async () => {
-    fakeServer({ projects: [ALPHA] });
-
-    await openAt('/projects/7');
-
+    expect(rowClasses()).toEqual([FLAT, FLAT]);
     expect(localStorage.getItem(LAST_PROJECT_KEY)).toBeNull();
-  });
-
-  test('falls back to the first project after the sheet project is deleted', async () => {
-    localStorage.setItem(LAST_PROJECT_KEY, '1');
-    fakeServer({ projects: [ALPHA, BETA] });
-    await openAt('/');
-
-    await chooseFromMenu('Alpha', 'Delete');
-    await activate(screen.getByRole('button', { name: 'Delete' }));
-
-    expect(rowNames()).toEqual(['Beta']);
-    expect(sheetNames()).toEqual(['Beta']);
   });
 
   test('gives every project its icon, its name as a link, its count and a menu button', async () => {
@@ -129,7 +91,7 @@ describe('AC-4 one active sheet at a time', () => {
     }
   });
 
-  test('shows the overview sheet and rows without a progress bar, totals or any non-goal control', async () => {
+  test('shows the overview rows without a progress bar, totals or any non-goal control', async () => {
     fakeServer({ projects: [ALPHA, BETA], issues: { 1: [{ id: 1, title: 'A' }] } });
     await openAt('/');
 
@@ -256,10 +218,9 @@ describe('AC-15 counts on the overview', () => {
 });
 
 describe('AC-5 create a project', () => {
-  test('opens the form as the only sheet, hides "New project" and puts the focus in the field', async () => {
+  test('opens the form as a sheet, hides "New project" and puts the focus in the field', async () => {
     fakeServer({ projects: [ALPHA, BETA] });
     await openAt('/');
-    expect(sheetNames()).toEqual(['Beta']);
 
     const field = await openProjectForm();
 
@@ -268,7 +229,7 @@ describe('AC-5 create a project', () => {
     expect(screen.getByLabelText('Project name')).toBe(field);
     expect(field.getAttribute('placeholder')).toBeNull();
     expect(field.getAttribute('maxlength')).toBeNull();
-    expect(sheets()).toHaveLength(0);
+    expect(rowClasses()).toEqual([FLAT, FLAT]);
     expect(rowNames()).toEqual(['Beta', 'Alpha']);
     expect(within(screen.getByRole('main')).queryByRole('button', { name: 'New project' })).toBeNull();
     expect(within(form()).getByRole('button', { name: 'Cancel' })).toBeTruthy();
@@ -276,22 +237,19 @@ describe('AC-5 create a project', () => {
     expect(within(form()).getByRole('button', { name: 'Close' })).toBeTruthy();
   });
 
-  test('puts the new project first, shows the message in the sheet, and leaves the form open, empty and focused', async () => {
+  test('puts the new project first, closes the form and focuses the new project link', async () => {
     fakeServer({ projects: [ALPHA] });
     await openAt('/');
-    const field = await openProjectForm();
+    await openProjectForm();
 
     await createProjectNamed(' Gamma ');
 
     expect(rowNames()).toEqual(['Gamma', 'Alpha']);
     expect(toast().textContent).toBe('Project "Gamma" created.');
     expect(status().textContent).toBe('');
-    expect(form().contains(status())).toBe(true);
     expectOneInlineRegion();
-    expect(field.value).toBe('');
-    expect(document.activeElement).toBe(field);
-    expect(field.getAttribute('aria-invalid')).toBeNull();
-    expect(field.getAttribute('aria-describedby')).toBe(status().id);
+    expect(screen.queryByRole('form', { name: 'New project' })).toBeNull();
+    expect(document.activeElement).toBe(within(screen.getByRole('list', { name: 'Projects' })).getByRole('link', { name: 'Gamma' }));
   });
 
   test('shows a rejection in the sheet and keeps the text and the focus', async () => {
@@ -325,7 +283,7 @@ describe('AC-5 create a project', () => {
     ['Cancel', () => activate(screen.getByRole('button', { name: 'Cancel' }))],
     ['the close button', () => activate(screen.getByRole('button', { name: 'Close' }))],
     ['Escape in the field', () => pressEscape(projectNameField())],
-  ])('%s closes the form, creates nothing, focuses "New project" and restores the active sheet', async (_how, close) => {
+  ])('%s closes the form, creates nothing, focuses "New project" and leaves the rows flat', async (_how, close) => {
     const server = fakeServer({ projects: [ALPHA, BETA] });
     await openAt('/');
     const field = await openProjectForm();
@@ -336,7 +294,7 @@ describe('AC-5 create a project', () => {
     expect(screen.queryByRole('form', { name: 'New project' })).toBeNull();
     expect(document.activeElement).toBe(newProjectButton());
     expect(writes(server.calls)).toHaveLength(0);
-    expect(sheetNames()).toEqual(['Beta']);
+    expect(rowClasses()).toEqual([FLAT, FLAT]);
 
     expect((await openProjectForm()).value).toBe('');
   });
@@ -352,7 +310,6 @@ describe('AC-5 create a project', () => {
 
     await openProjectForm();
     await createProjectNamed('Gamma');
-    await activate(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(toast().textContent).toBe('Project "Gamma" created.');
     expect(status().textContent).toBe('');
@@ -388,7 +345,8 @@ describe('AC-5 create a project', () => {
 
     await request.finish(json(201, { project: { id: 5, name: 'Gamma' } }));
     expect(rowNames()).toEqual(['Gamma', 'Alpha']);
-    expect(document.activeElement).toBe(field);
+    expect(screen.queryByRole('form', { name: 'New project' })).toBeNull();
+    expect(document.activeElement).toBe(within(screen.getByRole('list', { name: 'Projects' })).getByRole('link', { name: 'Gamma' }));
   });
 
   test('closes an open rename without saving when the form opens', async () => {
@@ -462,13 +420,11 @@ describe('AC-5 create an issue form', () => {
     expect(screen.queryByRole('form')).toBeNull();
 
     await openIssueForm();
-    await createIssueTitled('First');
     expectOneInlineRegion();
     expect(screen.getByRole('form', { name: 'New issue' }).contains(status())).toBe(true);
-    expect(toast().textContent).toBe('Issue "First" created.');
-    expect(status().textContent).toBe('');
 
-    await activate(screen.getByRole('button', { name: 'Cancel' }));
+    await createIssueTitled('First');
+    expect(screen.queryByRole('form')).toBeNull();
     expectOneInlineRegion();
     expect(toast().textContent).toBe('Issue "First" created.');
     expect(status().textContent).toBe('');
@@ -530,17 +486,6 @@ describe('AC-6 menus', () => {
     expect(status().textContent).toBe('');
     expect(rowNames()).toEqual(['Beta', 'Omega']);
     expect(document.activeElement).toBe(menuButton('Omega'));
-  });
-
-  test('puts the rename field in the active sheet, too', async () => {
-    localStorage.setItem(LAST_PROJECT_KEY, '1');
-    fakeServer({ projects: [ALPHA, BETA] });
-    await openAt('/');
-    expect(sheetNames()).toEqual(['Alpha']);
-
-    await chooseFromMenu('Alpha', 'Rename');
-
-    expect(sheets()[0].contains(screen.getByLabelText('New name for Alpha'))).toBe(true);
   });
 
   test('focuses the menu button after Cancel of the rename and of the delete', async () => {
@@ -661,14 +606,12 @@ describe('AC-10 list states', () => {
 describe('AC-13 names are shown as text', () => {
   const markup = '<img src=x onerror=alert(1)>';
 
-  test('shows markup in a name, in the sheet, in a row, in the menu and in the confirmation as its characters', async () => {
-    localStorage.setItem(LAST_PROJECT_KEY, '1');
+  test('shows markup in a name, in a row, in the menu and in the confirmation as its characters', async () => {
     fakeServer({ projects: [{ id: 1, name: markup }, { id: 2, name: '<script>alert(1)</script>' }] });
 
     await openAt('/');
 
     expect(rowNames()).toEqual(['<script>alert(1)</script>', markup]);
-    expect(sheetNames()).toEqual([markup]);
     await activate(menuButton(markup));
     expect(screen.getByRole('menu', { name: `More actions for ${markup}` })).toBeTruthy();
     await activate(screen.getByRole('menuitem', { name: 'Delete' }));
