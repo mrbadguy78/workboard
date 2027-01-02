@@ -15,6 +15,7 @@ import {
   resetBrowser,
   status,
   submitForm,
+  toast,
   type,
   writes,
   type Call,
@@ -72,7 +73,11 @@ async function save() {
   await submitForm(titleField());
 }
 
-const saved = () => waitFor(() => expect(status().textContent).toBe(SAVED));
+const saved = () =>
+  waitFor(() => {
+    expect(toast().textContent).toBe(SAVED);
+    expect(status().textContent).toBe('');
+  });
 
 describe('AC-4 types and icons', () => {
   const ONE_OF_EACH = [
@@ -338,7 +343,8 @@ describe('AC-9 edit an issue', () => {
     expect(sheet().querySelector('.issue-type')!.textContent).toBe('Bug');
     expect(sheet().querySelector('.key')!.textContent).toBe('FR-2');
     expect(document.activeElement).toBe(editButton());
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(within(screen.getByRole('main')).getAllByRole('status')).toHaveLength(1);
+    expect(screen.getAllByRole('status')).toHaveLength(2);
 
     await reloadPage();
     await activate(row('Bug FR-2 Fix sign-in'));
@@ -362,7 +368,8 @@ describe('AC-9 edit an issue', () => {
     observer.disconnect();
 
     expect(inserted.filter((text) => text.includes(SAVED))).toEqual([]);
-    expect(status().textContent).toBe(SAVED);
+    expect(toast().textContent).toBe(SAVED);
+    expect(status().textContent).toBe('');
   });
 
   test.each<[string, () => Promise<unknown> | void, Record<string, string>]>([

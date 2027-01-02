@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App';
+import { toast } from './support';
 
 type Project = { id: number; name: string };
 
@@ -43,7 +44,7 @@ function nameField(): HTMLInputElement {
 }
 
 function feedback(): HTMLElement {
-  return screen.getByRole('status');
+  return within(screen.getByRole('main')).getByRole('status');
 }
 
 // A row is checked by its link's exact text: it also has a count and a menu.
@@ -132,7 +133,8 @@ describe('AC-2 create a project', () => {
     await submit('Alpha');
 
     expect(listedNames()).toEqual(['Alpha', 'Zed']);
-    expect(feedback().textContent).toBe('Project "Alpha" created.');
+    expect(toast().textContent).toBe('Project "Alpha" created.');
+    expect(feedback().textContent).toBe('');
     expect(nameField().value).toBe('');
     expect(document.activeElement).toBe(nameField());
     expect(screen.queryByText('No projects yet.')).toBeNull();
@@ -152,7 +154,8 @@ describe('AC-2 create a project', () => {
     expect(url).toBe('/api/projects');
     expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
     expect(JSON.parse(String(init?.body))).toEqual({ name: '  Alpha  ' });
-    expect(feedback().textContent).toBe('Project "Alpha" created.');
+    expect(toast().textContent).toBe('Project "Alpha" created.');
+    expect(feedback().textContent).toBe('');
   });
 
   test('shows the created name as returned by the server', async () => {
@@ -163,11 +166,12 @@ describe('AC-2 create a project', () => {
 
     await submit('  Alpha Beta ');
 
-    expect(feedback().textContent).toBe('Project "Alpha Beta" created.');
+    expect(toast().textContent).toBe('Project "Alpha Beta" created.');
+    expect(feedback().textContent).toBe('');
     expect(listedNames()).toEqual(['Alpha Beta']);
   });
 
-  test('keeps the success feedback until the next attempt', async () => {
+  test('confirms in the toast, which a later rejection inline leaves alone', async () => {
     let next = 1;
     stubApi((_url, init) =>
       init?.method === 'POST'
@@ -179,10 +183,12 @@ describe('AC-2 create a project', () => {
     await openPage();
 
     await submit('Alpha');
-    expect(feedback().textContent).toBe('Project "Alpha" created.');
+    expect(toast().textContent).toBe('Project "Alpha" created.');
+    expect(feedback().textContent).toBe('');
 
     await submit('alpha');
     expect(feedback().textContent).toBe(NAME_TAKEN);
+    expect(toast().textContent).toBe('Project "Alpha" created.');
   });
 
   test('ignores a second submit while the first create request is pending', async () => {
@@ -280,7 +286,8 @@ describe('AC-5 duplicate name is rejected', () => {
 
     await submit('Beta');
     expect(nameField().getAttribute('aria-invalid')).toBeNull();
-    expect(feedback().textContent).toBe('Project "Beta" created.');
+    expect(toast().textContent).toBe('Project "Beta" created.');
+    expect(feedback().textContent).toBe('');
   });
 });
 
@@ -351,7 +358,8 @@ describe('AC-9 names are shown as text', () => {
     await submit(markup);
 
     expect(listedNames()).toEqual([markup]);
-    expect(feedback().textContent).toBe(`Project "${markup}" created.`);
+    expect(toast().textContent).toBe(`Project "${markup}" created.`);
+    expect(feedback().textContent).toBe('');
     expect(container.querySelector('script')).toBeNull();
   });
 
@@ -464,6 +472,7 @@ describe('AC-10 server or database failure', () => {
     await submit('Alpha');
 
     expect(listedNames()).toEqual(['Alpha']);
-    expect(feedback().textContent).toBe('Project "Alpha" created.');
+    expect(toast().textContent).toBe('Project "Alpha" created.');
+    expect(feedback().textContent).toBe('');
   });
 });

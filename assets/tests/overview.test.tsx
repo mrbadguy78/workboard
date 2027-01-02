@@ -30,6 +30,7 @@ import {
   spyOnScrollIntoView,
   status,
   submitForm,
+  toast,
   type,
   writes,
 } from './support';
@@ -42,6 +43,11 @@ const sheetNames = () => sheets().map((item) => item.querySelector('a')?.textCon
 const countOf = (name: string) => rowLink(name).closest('li')!.querySelector('[data-count]')!.textContent;
 const iconOf = (name: string) => rowLink(name).closest('li')!.querySelector('svg[data-icon]')!.getAttribute('data-icon');
 const form = () => screen.getByRole('form', { name: 'New project' });
+// One status region in the page's content, and the toast's outside it.
+const expectOneInlineRegion = () => {
+  expect(within(screen.getByRole('main')).getAllByRole('status')).toHaveLength(1);
+  expect(screen.getAllByRole('status')).toHaveLength(2);
+};
 
 beforeAll(polyfillDialog);
 
@@ -278,9 +284,10 @@ describe('AC-5 create a project', () => {
     await createProjectNamed(' Gamma ');
 
     expect(rowNames()).toEqual(['Gamma', 'Alpha']);
-    expect(status().textContent).toBe('Project "Gamma" created.');
+    expect(toast().textContent).toBe('Project "Gamma" created.');
+    expect(status().textContent).toBe('');
     expect(form().contains(status())).toBe(true);
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expectOneInlineRegion();
     expect(field.value).toBe('');
     expect(document.activeElement).toBe(field);
     expect(field.getAttribute('aria-invalid')).toBeNull();
@@ -334,31 +341,32 @@ describe('AC-5 create a project', () => {
     expect((await openProjectForm()).value).toBe('');
   });
 
-  test('removes a rejection when the form closes, and keeps any other message', async () => {
+  test('removes a rejection when the form closes, and leaves the toast alone', async () => {
     fakeServer({ projects: [ALPHA] });
     await openAt('/');
     await openProjectForm();
     await createProjectNamed('alpha');
     await activate(screen.getByRole('button', { name: 'Cancel' }));
     expect(status().textContent).toBe('');
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expectOneInlineRegion();
 
     await openProjectForm();
     await createProjectNamed('Gamma');
     await activate(screen.getByRole('button', { name: 'Cancel' }));
 
-    expect(status().textContent).toBe('Project "Gamma" created.');
+    expect(toast().textContent).toBe('Project "Gamma" created.');
+    expect(status().textContent).toBe('');
     expect(screen.getByRole('main').contains(status())).toBe(true);
     expect(screen.queryByRole('form', { name: 'New project' })).toBeNull();
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expectOneInlineRegion();
   });
 
   test('has exactly one status region on the overview, in every state', async () => {
     fakeServer({ projects: [ALPHA] });
     await openAt('/');
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expectOneInlineRegion();
     await openProjectForm();
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expectOneInlineRegion();
   });
 
   test('ignores a second submit, Cancel, the close button and Escape while the create is pending', async () => {
@@ -450,18 +458,20 @@ describe('AC-5 create an issue form', () => {
   test('keeps exactly one status region: in the sheet while the form is open, below the bar otherwise', async () => {
     fakeServer({ projects: [ALPHA] });
     await openAt('/projects/1');
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expectOneInlineRegion();
     expect(screen.queryByRole('form')).toBeNull();
 
     await openIssueForm();
     await createIssueTitled('First');
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expectOneInlineRegion();
     expect(screen.getByRole('form', { name: 'New issue' }).contains(status())).toBe(true);
-    expect(status().textContent).toBe('Issue "First" created.');
+    expect(toast().textContent).toBe('Issue "First" created.');
+    expect(status().textContent).toBe('');
 
     await activate(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getAllByRole('status')).toHaveLength(1);
-    expect(status().textContent).toBe('Issue "First" created.');
+    expectOneInlineRegion();
+    expect(toast().textContent).toBe('Issue "First" created.');
+    expect(status().textContent).toBe('');
   });
 
   test('removes a rejection when the form closes', async () => {
@@ -516,7 +526,8 @@ describe('AC-6 menus', () => {
     type(field, 'Omega');
     await submitForm(field);
 
-    expect(status().textContent).toBe('Project "Alpha" renamed to "Omega".');
+    expect(toast().textContent).toBe('Project "Alpha" renamed to "Omega".');
+    expect(status().textContent).toBe('');
     expect(rowNames()).toEqual(['Beta', 'Omega']);
     expect(document.activeElement).toBe(menuButton('Omega'));
   });
@@ -552,7 +563,8 @@ describe('AC-6 menus', () => {
 
     await chooseFromMenu('Alpha', 'Delete');
     await activate(screen.getByRole('button', { name: 'Delete' }));
-    expect(status().textContent).toBe('Project "Alpha" deleted.');
+    expect(toast().textContent).toBe('Project "Alpha" deleted.');
+    expect(status().textContent).toBe('');
     expect(document.activeElement).toBe(newProjectButton());
 
     const field = await openProjectForm();
