@@ -20,7 +20,6 @@ type Props = {
   className?: string;
   title?: string;
   current?: boolean;
-  active?: boolean;
   /** Following it does nothing for now. It keeps the focus and stays a link. */
   disabled?: boolean;
   to: string;
@@ -29,7 +28,7 @@ type Props = {
 };
 
 /** A real link that changes the page in place on a plain primary click. */
-export function RouteLink({ id, className, title, current, active, disabled, to, navigate, children }: Props) {
+export function RouteLink({ id, className, title, current, disabled, to, navigate, children }: Props) {
   function open(event: MouseEvent<HTMLAnchorElement>) {
     // Anything else, such as opening in a new tab, is the browser's.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -38,7 +37,7 @@ export function RouteLink({ id, className, title, current, active, disabled, to,
   }
 
   return (
-    <a id={id} className={className} title={title} aria-current={current ? 'page' : undefined} data-active={active ? 'true' : undefined} aria-disabled={disabled || undefined} href={to} onClick={open}>
+    <a id={id} className={className} title={title} aria-current={current ? 'page' : undefined} aria-disabled={disabled || undefined} href={to} onClick={open}>
       {children}
     </a>
   );

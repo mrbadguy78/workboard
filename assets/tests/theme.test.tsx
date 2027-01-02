@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App';
 import baseTemplate from '../../templates/base.html.twig?raw';
 import {
-  LAST_PROJECT_KEY,
   THEME_KEY,
   activate,
   errorBody,
@@ -181,7 +180,7 @@ describe('AC-3 theme choice', () => {
     await openAt('/projects/1');
     await pick('Dark');
 
-    expect(Object.keys(localStorage).sort()).toEqual([LAST_PROJECT_KEY, THEME_KEY]);
+    expect(Object.keys(localStorage).sort()).toEqual([THEME_KEY]);
     expect(sessionStorage.length).toBe(0);
   });
 });

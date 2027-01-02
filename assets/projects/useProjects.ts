@@ -6,8 +6,6 @@ export type ListPhase = 'loading' | 'ready' | 'failed';
 export type ProjectStore = {
   projects: ListedProject[];
   phase: ListPhase;
-  /** The id of the project whose page loaded last, if it is a plausible one. */
-  lastOpened: number | null;
   /** Asks the server for the list again. Only the newest request counts. */
   load: () => void;
   /** A project was created: first in the list, with no issues. */
@@ -21,32 +19,6 @@ export type ProjectStore = {
   /** The project was deleted, here or elsewhere. */
   remove: (id: number) => void;
 };
-
-const LAST_OPENED_KEY = 'workboard.lastProject';
-// A plausible id: digits only, no leading zero. It is only compared with the listed projects.
-const PLAUSIBLE_ID = /^[1-9][0-9]{0,9}$/;
-
-function readLastOpened(): number | null {
-  try {
-    const stored = window.localStorage.getItem(LAST_OPENED_KEY);
-    return stored !== null && PLAUSIBLE_ID.test(stored) ? Number(stored) : null;
-  } catch {
-    return null;
-  }
-}
-
-function storeLastOpened(id: number) {
-  try {
-    window.localStorage.setItem(LAST_OPENED_KEY, String(id));
-  } catch {
-    // Blocked storage: the project is remembered until the page closes.
-  }
-}
-
-/** The project of the overview's active sheet: the one opened last, otherwise the first. */
-export function activeProjectId(projects: ListedProject[], lastOpened: number | null): number | null {
-  return (projects.find((project) => project.id === lastOpened) ?? projects[0])?.id ?? null;
-}
 
 type Change = { at: number; gone: boolean };
 
@@ -74,7 +46,6 @@ function merge(current: ListedProject[], listed: ListedProject[], started: numbe
 export function useProjects(): ProjectStore {
   const [projects, setProjects] = useState<ListedProject[]>([]);
   const [phase, setPhase] = useState<ListPhase>('loading');
-  const [lastOpened, setLastOpened] = useState<number | null>(readLastOpened);
   const clock = useRef(0);
   const changes = useRef(new Map<number, Change>());
   const newest = useRef(0);
@@ -115,7 +86,6 @@ export function useProjects(): ProjectStore {
   return {
     projects,
     phase,
-    lastOpened,
     load,
     add(project) {
       touch(project.id);
@@ -129,8 +99,6 @@ export function useProjects(): ProjectStore {
     },
     open(project, issueCount) {
       put({ id: project.id, name: project.name, issueCount });
-      storeLastOpened(project.id);
-      setLastOpened(project.id);
     },
     setCount(id, issueCount) {
       touch(id);

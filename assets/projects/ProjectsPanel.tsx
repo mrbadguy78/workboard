@@ -8,7 +8,7 @@ import { DeleteDialog } from './DeleteDialog';
 import { GONE } from './ProjectPage';
 import { RenameForm, renameFieldId } from './RenameForm';
 import { projectLinkId, projectPath, RouteLink, type Navigate } from './routing';
-import { activeProjectId, type ProjectStore } from './useProjects';
+import type { ProjectStore } from './useProjects';
 
 type Feedback = { text: string; rejected: boolean };
 
@@ -52,14 +52,12 @@ type Props = {
   returnTo: string | null;
   /** Counts the requests to open the create form, from the dock's "+". Zero: none. */
   createRequest: number;
-  /** Tells the page whether the create form is open: then no project is active. */
-  onFormOpen: (open: boolean) => void;
   /** Confirms a create, rename or delete. */
   onSuccess: (text: string) => void;
 };
 
-/** The overview: the projects as one active sheet and flat rows, and the form that creates a project. */
-export function ProjectsPanel({ navigate, store, returnTo, createRequest, onFormOpen, onSuccess }: Props) {
+/** The overview: the projects as equal flat rows, and the form that creates a project. */
+export function ProjectsPanel({ navigate, store, returnTo, createRequest, onSuccess }: Props) {
   const { projects, phase } = store;
   const [formOpen, setFormOpen] = useState(createRequest > 0);
   const [name, setName] = useState('');
@@ -75,14 +73,6 @@ export function ProjectsPanel({ navigate, store, returnTo, createRequest, onForm
   // False once a delete is settled, so that closing the dialog is no cancel.
   const cancellable = useRef(false);
   const handledRequest = useRef(createRequest);
-
-  // The sheet is the project opened last, otherwise the first; while the form is open, the form is.
-  const sheetId = formOpen ? null : activeProjectId(projects, store.lastOpened);
-
-  useEffect(() => {
-    onFormOpen(formOpen);
-    return () => onFormOpen(false);
-  }, [formOpen]);
 
   // Once, when the list is known: a project no longer listed gets no focus.
   useEffect(() => {
@@ -125,16 +115,21 @@ export function ProjectsPanel({ navigate, store, returnTo, createRequest, onForm
     try {
       const result = await createProject(name);
       if (result.kind === 'created') {
-        setFeedback(NO_FEEDBACK);
-        store.add(result.project);
-        setName('');
+        // The form is gone and the project listed before its link takes the focus.
+        flushSync(() => {
+          setFormOpen(false);
+          setName('');
+          setFeedback(NO_FEEDBACK);
+          store.add(result.project);
+        });
+        document.getElementById(projectLinkId(result.project.id))?.focus();
         onSuccess(`Project "${result.project.name}" created.`);
       } else {
         setFeedback(refusalFor(result));
+        field.current?.focus();
       }
     } finally {
       pending.current = false;
-      field.current?.focus();
     }
   }
 
@@ -274,17 +269,11 @@ export function ProjectsPanel({ navigate, store, returnTo, createRequest, onForm
       {projects.length > 0 && (
         <ul className="shelf" aria-label="Projects">
           {projects.map((project) => {
-            const active = project.id === sheetId;
             const renamingThis = renaming?.id === project.id;
             return (
-              <li
-                key={project.id}
-                className={active ? 'open' : 'line'}
-                data-active={active ? 'true' : undefined}
-                style={WRAP}
-              >
-                <div className={active ? 'sheet proj entry' : 'pline entry'}>
-                  <ProjectIcon id={project.id} className={active ? 'on' : undefined} />
+              <li key={project.id} className="line" style={WRAP}>
+                <div className="pline entry">
+                  <ProjectIcon id={project.id} />
                   {renamingThis ? (
                     <RenameForm
                       id={project.id}

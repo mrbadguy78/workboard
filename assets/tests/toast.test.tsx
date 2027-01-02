@@ -88,22 +88,17 @@ const save = () => submitForm(issueTitleField());
 const stopTheClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 
-async function createNamed(name: string) {
-  if (!screen.queryByLabelText('Project name')) await click(newProjectButton());
-  await createProjectNamed(name);
-}
-
 describe('AC-1 the five successes show a toast', () => {
-  test('a created project, with the field emptied and focused', async () => {
+  test('a created project, with the form closed and its link focused', async () => {
     await openOverview();
-    const field = await openProjectForm();
+    await openProjectForm();
 
     await createProjectNamed('Gamma');
 
     expectSaidOnce('Project "Gamma" created.');
     expect(status().textContent).toBe('');
-    expect(document.activeElement).toBe(field);
-    expect(field.value).toBe('');
+    expect(screen.queryByLabelText('Project name')).toBeNull();
+    expect(document.activeElement).toBe(rowLink('Gamma'));
   });
 
   test('a renamed project, with its menu button focused', async () => {
@@ -138,7 +133,7 @@ describe('AC-1 the five successes show a toast', () => {
     expect(document.activeElement).toBe(field);
   });
 
-  test('a created issue, with the title field emptied and focused', async () => {
+  test('a created issue, with the form closed and its row focused', async () => {
     await openFeed();
     await openIssueForm();
 
@@ -146,8 +141,8 @@ describe('AC-1 the five successes show a toast', () => {
 
     expectSaidOnce('Issue "Fix login" created.');
     expect(status().textContent).toBe('');
-    expect(issueTitleField().value).toBe('');
-    expect(document.activeElement).toBe(issueTitleField());
+    expect(screen.queryByLabelText('Issue title')).toBeNull();
+    expect(document.activeElement).toBe(button('Task IS-100 Fix login'));
   });
 
   test.each([
@@ -289,7 +284,7 @@ describe('AC-3 three seconds, one at a time', () => {
     await createProjectNamed('Gamma');
     await wait(3050);
 
-    await createNamed('Delta');
+    await createProjectNamed('Delta');
 
     expect([state(), text()]).toEqual(['shown', 'Project "Delta" created.']);
     await wait(200);
@@ -444,7 +439,6 @@ describe('AC-5 names are text', () => {
     expect(text()).toBe(`Issue "${MARKUP}" created.`);
     expect(document.querySelector('img, script')).toBeNull();
 
-    await activate(button('Cancel'));
     await activate(button(`Task IS-100 ${MARKUP}`));
     await activate(button('Edit'));
     await save();
