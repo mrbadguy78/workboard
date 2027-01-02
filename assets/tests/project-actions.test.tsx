@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App';
+import { toast } from './support';
 
 type Project = { id: number; name: string };
 
@@ -75,7 +76,7 @@ const newProject = () => within(screen.getByRole('main')).getByRole('button', { 
 const nameField = () => screen.getByLabelText('Project name') as HTMLInputElement;
 const renameField = (name: string) => screen.getByLabelText(`New name for ${name}`) as HTMLInputElement;
 const renameFields = () => screen.queryAllByLabelText(/^New name for /);
-const status = () => screen.getByRole('status');
+const status = () => within(screen.getByRole('main')).getByRole('status');
 const dialog = () => screen.getByRole('dialog') as HTMLDialogElement;
 const noDialog = () => expect(screen.queryByRole('dialog')).toBeNull();
 // A row is checked by its link's exact text: it also has a count and a menu.
@@ -218,7 +219,8 @@ describe('AC-1 rename a project', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ name: '  Gamma ' });
     expect(listed()).toEqual(['Beta', 'Gamma']);
     expect(renameFields()).toHaveLength(0);
-    expect(status().textContent).toBe('Project "Alpha" renamed to "Gamma".');
+    expect(toast().textContent).toBe('Project "Alpha" renamed to "Gamma".');
+    expect(status().textContent).toBe('');
     expect(document.activeElement).toBe(menuButton('Gamma'));
     expect(screen.queryByLabelText('Project name')).toBeNull();
 
@@ -233,7 +235,8 @@ describe('AC-1 rename a project', () => {
 
     await pressEnter(await openRename('Alpha'));
 
-    expect(status().textContent).toBe('Project "Alpha" renamed to "Alpha".');
+    expect(toast().textContent).toBe('Project "Alpha" renamed to "Alpha".');
+    expect(status().textContent).toBe('');
     expect(renameFields()).toHaveLength(0);
     expect(document.activeElement).toBe(menuButton('Alpha'));
   });
@@ -328,7 +331,8 @@ describe('AC-4 a rename frees the old name', () => {
     await pressEnter(nameField());
 
     expect(listed()).toEqual(['alpha', 'Beta', 'Gamma']);
-    expect(status().textContent).toBe('Project "alpha" created.');
+    expect(toast().textContent).toBe('Project "alpha" created.');
+    expect(status().textContent).toBe('');
   });
 });
 
@@ -388,7 +392,8 @@ describe('AC-6 delete a project permanently', () => {
     expect(init?.method).toBe('DELETE');
     noDialog();
     expect(listed()).toEqual(['Beta']);
-    expect(status().textContent).toBe('Project "Alpha" deleted.');
+    expect(toast().textContent).toBe('Project "Alpha" deleted.');
+    expect(status().textContent).toBe('');
     expect(document.activeElement).toBe(newProject());
     expect(screen.queryByLabelText('Project name')).toBeNull();
 
@@ -444,7 +449,8 @@ describe('AC-11 names are shown as text', () => {
     await pressEnter(await openRename('Alpha', markup));
 
     expect(listed()).toEqual(['Beta', markup]);
-    expect(status().textContent).toBe(`Project "Alpha" renamed to "${markup}".`);
+    expect(toast().textContent).toBe(`Project "Alpha" renamed to "${markup}".`);
+    expect(status().textContent).toBe('');
     await choose(markup, 'Delete');
     expect(screen.getByText(question(markup))).toBeTruthy();
     expect(document.querySelector('img')).toBeNull();

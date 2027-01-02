@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { App } from '../App';
+import { toast } from './support';
 
 type Project = { id: number; name: string };
 type Issue = { id: number; title: string; identifier: string; type: string; description: string | null };
@@ -125,7 +126,7 @@ async function chooseType(name: string) {
 async function openForm() {
   await activate(newIssue());
 }
-const status = () => screen.getByRole('status');
+const status = () => within(screen.getByRole('main')).getByRole('status');
 const issueTitles = () => {
   const list = screen.queryByRole('list', { name: 'Issues' });
   return list ? within(list).getAllByRole('listitem').map((item) => item.querySelector('.issue-title')!.textContent) : [];
@@ -254,7 +255,8 @@ describe('AC-3 create an issue', () => {
     await submit();
 
     expect(issueTitles()).toEqual(['Fix login', 'Older']);
-    expect(status().textContent).toBe('Issue "Fix login" created.');
+    expect(toast().textContent).toBe('Issue "Fix login" created.');
+    expect(status().textContent).toBe('');
     expect(titleField().value).toBe('');
     expect(titleField().getAttribute('aria-invalid')).toBeNull();
     expect(document.activeElement).toBe(titleField());
@@ -322,7 +324,8 @@ describe('AC-7 create with type and description', () => {
     expect(posted(fetchMock)).toEqual([JSON.stringify({ title: 'Crash', type: 'bug', description: '  steps\n' })]);
     expect(rowNames()).toEqual(['Bug AL-100 Crash']);
     expect(screen.queryByRole('article')).toBeNull();
-    expect(status().textContent).toBe('Issue "Crash" created.');
+    expect(toast().textContent).toBe('Issue "Crash" created.');
+    expect(status().textContent).toBe('');
     expect(titleField().value).toBe('');
     expect(descriptionField().value).toBe('');
     expect(chosenType()).toBe('Task');
@@ -386,7 +389,8 @@ describe('AC-4 title rules as the page shows them', () => {
 
     expect(fetchMock.mock.calls.at(-1)![1]!.body).toBe(JSON.stringify({ title: '  Fix login ' }));
     expect(issueTitles()).toEqual(['Fix login']);
-    expect(status().textContent).toBe('Issue "Fix login" created.');
+    expect(toast().textContent).toBe('Issue "Fix login" created.');
+    expect(status().textContent).toBe('');
   });
 
   test.each([
@@ -525,7 +529,8 @@ describe('AC-11 titles are shown as text', () => {
     await create(markup);
 
     expect(issueTitles()).toEqual([markup]);
-    expect(status().textContent).toBe(`Issue "${markup}" created.`);
+    expect(toast().textContent).toBe(`Issue "${markup}" created.`);
+    expect(status().textContent).toBe('');
     expect(document.querySelector('img')).toBeNull();
   });
 });

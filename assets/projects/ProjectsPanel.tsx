@@ -33,11 +33,9 @@ function focusMenuButton(id: number) {
 
 export const plural = (count: number) => `${count} ${count === 1 ? 'issue' : 'issues'}`;
 
-// Fixed texts only: nothing the server sends is shown.
-function feedbackFor(result: CreateResult): Feedback {
+// Fixed texts only: nothing the server sends is shown. A success goes to the toast instead.
+function refusalFor(result: Exclude<CreateResult, { kind: 'created' }>): Feedback {
   switch (result.kind) {
-    case 'created':
-      return { text: `Project "${result.project.name}" created.`, rejected: false };
     case 'name_required':
       return { text: 'Enter a project name.', rejected: true };
     case 'name_taken':
@@ -56,10 +54,12 @@ type Props = {
   createRequest: number;
   /** Tells the page whether the create form is open: then no project is active. */
   onFormOpen: (open: boolean) => void;
+  /** Confirms a create, rename or delete. */
+  onSuccess: (text: string) => void;
 };
 
 /** The overview: the projects as one active sheet and flat rows, and the form that creates a project. */
-export function ProjectsPanel({ navigate, store, returnTo, createRequest, onFormOpen }: Props) {
+export function ProjectsPanel({ navigate, store, returnTo, createRequest, onFormOpen, onSuccess }: Props) {
   const { projects, phase } = store;
   const [formOpen, setFormOpen] = useState(createRequest > 0);
   const [name, setName] = useState('');
@@ -124,10 +124,13 @@ export function ProjectsPanel({ navigate, store, returnTo, createRequest, onForm
     pending.current = true;
     try {
       const result = await createProject(name);
-      setFeedback(feedbackFor(result));
       if (result.kind === 'created') {
+        setFeedback(NO_FEEDBACK);
         store.add(result.project);
         setName('');
+        onSuccess(`Project "${result.project.name}" created.`);
+      } else {
+        setFeedback(refusalFor(result));
       }
     } finally {
       pending.current = false;
@@ -135,7 +138,7 @@ export function ProjectsPanel({ navigate, store, returnTo, createRequest, onForm
     }
   }
 
-  /** Takes a project that was deleted, here or elsewhere, off the page. */
+  /** Takes a project that was deleted, here or elsewhere, off the page; `text` is what stays inline. */
   function removeProject(id: number, text: string) {
     flushSync(() => {
       setRenaming(null);
@@ -172,9 +175,10 @@ export function ProjectsPanel({ navigate, store, returnTo, createRequest, onForm
         flushSync(() => {
           setRenaming(null);
           store.rename(result.project);
-          setFeedback({ text: `Project "${project.name}" renamed to "${newName}".`, rejected: false });
+          setFeedback(NO_FEEDBACK);
         });
         focusMenuButton(id);
+        onSuccess(`Project "${project.name}" renamed to "${newName}".`);
         return;
       }
       case 'not_found':
@@ -217,7 +221,8 @@ export function ProjectsPanel({ navigate, store, returnTo, createRequest, onForm
     }
     cancellable.current = false;
     dialog.current?.close();
-    removeProject(project.id, result.kind === 'deleted' ? `Project "${project.name}" deleted.` : GONE);
+    removeProject(project.id, result.kind === 'deleted' ? '' : GONE);
+    if (result.kind === 'deleted') onSuccess(`Project "${project.name}" deleted.`);
   }
 
   return (

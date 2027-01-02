@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './app.css';
 import { ProjectPage } from './projects/ProjectPage';
 import { ProjectsPanel } from './projects/ProjectsPanel';
@@ -6,6 +6,7 @@ import { projectSegment, type Guard, type Navigate } from './projects/routing';
 import { activeProjectId, useProjects } from './projects/useProjects';
 import { Dock } from './shell/Dock';
 import { Header } from './shell/Header';
+import { Toast, type ToastMessage } from './shell/Toast';
 
 type Location = {
   path: string;
@@ -25,6 +26,8 @@ export function App() {
   const [saving, setSaving] = useState(false);
   const leaveGuard = useRef<Guard | null>(null);
   const store = useProjects();
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toasts = useRef(0);
 
   function show(path: string, create = false) {
     setLocation((previous) => ({
@@ -50,6 +53,16 @@ export function App() {
     if (leaveGuard.current) leaveGuard.current(leave);
     else leave();
   };
+
+  // A toast is about the page it appeared on: another page starts without one.
+  useLayoutEffect(() => {
+    setToast(null);
+  }, [location.path]);
+
+  /** Confirms a success. A request that finishes after its page was left says nothing. */
+  function showToast(text: string) {
+    if (window.location.pathname === location.path) setToast({ id: ++toasts.current, text });
+  }
 
   const segment = projectSegment(location.path);
   const onOverview = segment === null;
@@ -77,6 +90,7 @@ export function App() {
             returnTo={location.left}
             createRequest={location.create}
             onFormOpen={setFormOpen}
+            onSuccess={showToast}
           />
         ) : (
           <ProjectPage
@@ -86,9 +100,11 @@ export function App() {
             store={store}
             leaveGuard={leaveGuard}
             onSaving={setSaving}
+            onSuccess={showToast}
           />
         )}
       </main>
+      <Toast message={toast} />
       <Dock
         projects={store.projects}
         phase={store.phase}

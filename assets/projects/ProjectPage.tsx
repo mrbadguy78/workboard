@@ -34,14 +34,12 @@ type Sheet = { kind: 'none' } | { kind: 'create' } | { kind: 'show' | 'edit'; id
 /** A request under way. "saving" has unsaved text with it; "quiet" is a title alone. */
 type Pending = 'none' | 'quiet' | 'saving';
 type Field = 'title' | 'description';
-type Feedback = { text: string; refused?: Field; saved?: boolean };
+type Feedback = { text: string; refused?: Field };
 
 const NOTHING: Sheet = { kind: 'none' };
 const NO_FEEDBACK: Feedback = { text: '' };
 const EMPTY_VALUES: IssueValues = { title: '', type: 'task', description: '' };
 const SAVE_FAILED = 'Could not save the issue. Try again.';
-// Long enough for the status region to be on the page before its text arrives.
-const ANNOUNCE_AFTER_MS = 100;
 
 type Refusal = Exclude<CreateIssueResult | EditIssueResult, { kind: 'created' } | { kind: 'saved' } | { kind: 'not_found' }>;
 
@@ -74,6 +72,7 @@ export function ProjectPage({
   store,
   leaveGuard,
   onSaving,
+  onSuccess,
 }: {
   segment: string;
   navigate: Navigate;
@@ -82,6 +81,8 @@ export function ProjectPage({
   leaveGuard: RefObject<Guard | null>;
   /** Tells the shell to disable its links while a save is under way. */
   onSaving: (saving: boolean) => void;
+  /** Confirms a created or saved issue. */
+  onSuccess: (text: string) => void;
 }) {
   const [state, setState] = useState<State>({ kind: IDENTIFIER.test(segment) ? 'loading' : 'missing' });
   const [issues, setIssues] = useState<Issue[]>([]);
@@ -97,8 +98,6 @@ export function ProjectPage({
   const collapseButton = useRef<HTMLButtonElement>(null);
   // The field or picker of the open form that had the focus last.
   const lastField = useRef<HTMLElement | null>(null);
-  // The wait before "saved" is announced.
-  const announcement = useRef<ReturnType<typeof setTimeout>>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const newIssue = useRef<HTMLButtonElement>(null);
@@ -195,11 +194,11 @@ export function ProjectPage({
     setRequest(kind);
   }
 
-  /** Puts another sheet on the page. A refusal is about the text that is gone; any other message stays. */
+  /** Puts another sheet on the page. A refusal is about the text that is gone. */
   function open(next: Sheet) {
     flushSync(() => {
       setSheet(next);
-      setFeedback((current) => (current.refused ? NO_FEEDBACK : current));
+      setFeedback(NO_FEEDBACK);
     });
   }
 
@@ -216,9 +215,7 @@ export function ProjectPage({
   }
 
   function openCreate() {
-    clearTimeout(announcement.current);
     setValues(EMPTY_VALUES);
-    setFeedback((current) => (current.saved ? NO_FEEDBACK : current));
     open({ kind: 'create' });
   }
 
@@ -228,9 +225,7 @@ export function ProjectPage({
   }
 
   function openEdit(issue: Issue) {
-    clearTimeout(announcement.current);
     setValues(valuesOf(issue));
-    setFeedback(NO_FEEDBACK);
     open({ kind: 'edit', id: issue.id });
   }
 
@@ -265,19 +260,15 @@ export function ProjectPage({
     setIssues((current) => [result.issue, ...current]);
     latestStore.current.setCount(projectId, count.current);
     setValues(EMPTY_VALUES);
-    setFeedback({ text: `Issue "${result.issue.title}" created.` });
+    setFeedback(NO_FEEDBACK);
     focusField(undefined);
+    onSuccess(`Issue "${result.issue.title}" created.`);
   }
 
-  /** The details again, and then the message, so that the status region is there before its text. */
+  /** The details again, and the confirmation. */
   function finishEdit(issue: Issue) {
-    setFeedback(NO_FEEDBACK);
     closeEdit(issue.id);
-    clearTimeout(announcement.current);
-    announcement.current = setTimeout(
-      () => setFeedback({ text: `Issue ${issue.identifier} saved.`, saved: true }),
-      ANNOUNCE_AFTER_MS,
-    );
+    onSuccess(`Issue ${issue.identifier} saved.`);
   }
 
   async function save(projectId: number, issue: Issue) {

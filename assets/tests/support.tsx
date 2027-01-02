@@ -1,7 +1,7 @@
 // Shared helpers of the WB-4 test files: a small stand-in server for fetch,
 // and the page opening and waiting every file needs. Not a test file.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { App } from '../App';
 
 export type Issue = { id: number; title: string; identifier?: string; type?: string; description?: string | null };
@@ -228,7 +228,24 @@ export const rowLink = (name: string) => within(overviewList()).getByRole('link'
 export const dockLink = (name: string) => within(dock()).getByRole('link', { name }) as HTMLAnchorElement;
 export const rowNames = () => within(overviewList()).queryAllByRole('link').map((link) => link.textContent);
 export const menuButton = (name: string) => screen.getByRole('button', { name: `More actions for ${name}` }) as HTMLButtonElement;
-export const status = () => screen.getByRole('status');
+/** The page's own status region, where errors, "no longer exists" and "Saving…" stay. */
+export const status = () => within(screen.getByRole('main')).getByRole('status');
+
+/** The toast's region: the one status region outside the page's content. */
+export function toast() {
+  const main = screen.getByRole('main');
+  const outside = screen.getAllByRole('status').filter((region) => !main.contains(region));
+  if (outside.length !== 1) throw new Error(`${outside.length} status regions outside <main>`);
+  return outside[0];
+}
+
+/** The success is in the toast and nowhere else: one copy in the page's text, and none in an attribute. */
+export function expectSaidOnce(text: string) {
+  expect(toast().textContent).toBe(text);
+  expect(document.body.textContent!.split(text)).toHaveLength(2);
+  const attributes = [...document.querySelectorAll('*')].flatMap((element) => [...element.attributes]);
+  expect(attributes.filter((attribute) => attribute.value.includes(text))).toEqual([]);
+}
 
 export async function chooseFromMenu(name: string, item: 'Rename' | 'Delete') {
   await activate(menuButton(name));
