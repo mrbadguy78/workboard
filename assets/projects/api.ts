@@ -20,7 +20,14 @@ export type RenameResult =
 
 export type DeleteResult = { kind: 'deleted' } | { kind: 'not_found' } | { kind: 'not_empty' } | { kind: 'failed' };
 
-export type Issue = { id: number; title: string };
+/** The types of an issue, in the order the picker lists them. */
+export const ISSUE_TYPES = ['epic', 'story', 'task', 'bug'] as const;
+export type IssueType = (typeof ISSUE_TYPES)[number];
+
+/** What a form holds, and what a create or an edit sends. */
+export type IssueValues = { title: string; type: IssueType; description: string };
+
+export type Issue = { id: number; identifier: string; type: IssueType; title: string; description: string | null };
 
 export type IssueListResult =
   | { kind: 'ok'; project: Project; issues: Issue[] }
@@ -31,6 +38,15 @@ export type CreateIssueResult =
   | { kind: 'created'; issue: Issue }
   | { kind: 'title_required' }
   | { kind: 'title_too_long' }
+  | { kind: 'description_too_long' }
+  | { kind: 'not_found' }
+  | { kind: 'failed' };
+
+export type EditIssueResult =
+  | { kind: 'saved'; issue: Issue }
+  | { kind: 'title_required' }
+  | { kind: 'title_too_long' }
+  | { kind: 'description_too_long' }
   | { kind: 'not_found' }
   | { kind: 'failed' };
 
@@ -51,8 +67,22 @@ function isListed(value: unknown): value is ListedProject {
 function isIssue(value: unknown): value is Issue {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
-  return typeof candidate.id === 'number' && typeof candidate.title === 'string';
+  return (
+    typeof candidate.id === 'number' &&
+    typeof candidate.title === 'string' &&
+    typeof candidate.identifier === 'string' &&
+    (ISSUE_TYPES as readonly unknown[]).includes(candidate.type) &&
+    (candidate.description === null || typeof candidate.description === 'string')
+  );
 }
+
+const issueFrom = ({ id, identifier, type, title, description }: Issue): Issue => ({
+  id,
+  identifier,
+  type,
+  title,
+  description,
+});
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -158,32 +188,62 @@ export async function listIssues(projectId: string): Promise<IssueListResult> {
     return {
       kind: 'ok',
       project: { id: project.id, name: project.name },
-      issues: issues.map(({ id, title }) => ({ id, title })),
+      issues: issues.map(issueFrom),
     };
   } catch {
     return FAILED;
   }
 }
 
-/** Sends the raw value: the server alone trims and validates. Never rejects. */
-export async function createIssue(projectId: number, title: string): Promise<CreateIssueResult> {
+// The codes by which the server refuses a value of an issue, on a create and on an edit.
+const REFUSED_VALUES = ['title_required', 'title_too_long', 'description_too_long'] as const;
+
+type RefusedIssue = { kind: (typeof REFUSED_VALUES)[number] } | { kind: 'not_found' } | { kind: 'failed' };
+
+/** One request that stores an issue. The answer with the stored issue has the status `stored`. Never rejects. */
+async function sendIssue(
+  url: string,
+  method: 'POST' | 'PATCH',
+  values: Partial<IssueValues>,
+  stored: number,
+): Promise<{ kind: 'stored'; issue: Issue } | RefusedIssue> {
   try {
-    const response = await fetch(`/api/projects/${projectId}/issues`, {
-      method: 'POST',
+    const response = await fetch(url, {
+      method,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ title }),
+      body: JSON.stringify(values),
     });
     const body = await readJson(response);
-    if (response.status === 201) {
+    if (response.status === stored) {
       const issue = (body as { issue?: unknown } | null)?.issue;
-      return isIssue(issue) ? { kind: 'created', issue: { id: issue.id, title: issue.title } } : FAILED;
+      return isIssue(issue) ? { kind: 'stored', issue: issueFrom(issue) } : FAILED;
     }
     const code = errorCode(body);
-    if (response.status === 422 && code === 'title_required') return { kind: 'title_required' };
-    if (response.status === 422 && code === 'title_too_long') return { kind: 'title_too_long' };
+    const refused = REFUSED_VALUES.find((value) => value === code);
+    if (response.status === 422 && refused) return { kind: refused };
     if (response.status === 404 && code === 'not_found') return { kind: 'not_found' };
     return FAILED;
   } catch {
     return FAILED;
   }
+}
+
+/**
+ * Sends the raw values: the server alone trims and validates. The type Task and
+ * an empty description are the server's defaults and are left out. Never rejects.
+ */
+export async function createIssue(projectId: number, { title, type, description }: IssueValues): Promise<CreateIssueResult> {
+  const values = {
+    title,
+    ...(type === 'task' ? {} : { type }),
+    ...(description === '' ? {} : { description }),
+  };
+  const result = await sendIssue(`/api/projects/${projectId}/issues`, 'POST', values, 201);
+  return result.kind === 'stored' ? { kind: 'created', issue: result.issue } : result;
+}
+
+/** Sends the given values only, so that the others stay as stored. Never rejects. */
+export async function editIssue(projectId: number, issueId: number, changes: Partial<IssueValues>): Promise<EditIssueResult> {
+  const result = await sendIssue(`/api/projects/${projectId}/issues/${issueId}`, 'PATCH', changes, 200);
+  return result.kind === 'stored' ? { kind: 'saved', issue: result.issue } : result;
 }

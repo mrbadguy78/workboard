@@ -17,6 +17,7 @@ html { font-size: 62.5%; }
   --pop: #fefefe; --pop-line: #dcdad5;
   --dock: #2d2d2d; --dock-on: #48484b; --dock-line: transparent;
   --danger: #b3261e;
+  --type-epic: #7546b8; --type-story: #2f7a4b; --type-task: #2f62b0; --type-bug: #b5382f;
   --shadow-s: 0 1px 2px rgb(40 32 24 / .1), 0 2px 5px rgb(40 32 24 / .06);
   --shadow-m: 0 1px 2px rgb(40 32 24 / .16), 0 4px 12px rgb(40 32 24 / .1);
   --shadow-l: 0 2px 6px rgb(40 32 24 / .12), 0 16px 40px rgb(40 32 24 / .18);
@@ -35,6 +36,7 @@ html { font-size: 62.5%; }
   --pop: #302b27; --pop-line: #5d554e;
   --dock: #26211e; --dock-on: #423c37; --dock-line: #706760;
   --danger: #ffb0a3;
+  --type-epic: #b79bed; --type-story: #74bf8f; --type-task: #8db2ef; --type-bug: #ee8a80;
   --shadow-s: 0 0 transparent; --shadow-m: 0 4px 16px rgb(0 0 0 / .35); --shadow-l: 0 16px 44px rgb(0 0 0 / .55);
   color-scheme: dark;
 }
@@ -44,13 +46,14 @@ html { font-size: 62.5%; }
   --line: #c2bab1; --surface: #f9eee4; --surface-line: transparent;
   --hover: rgb(40 24 10 / .06); --press: rgb(40 24 10 / .12);
   --bar-off: #b3a99e; --danger: #b3261e;
+  --type-epic: #7546b8; --type-story: #2f7a4b; --type-task: #2f62b0; --type-bug: #b5382f;
   color-scheme: light;
 }
 
 * { box-sizing: border-box; margin: 0; }
 body { min-height: 100dvh; background: var(--bg); color: var(--ink); font: 400 var(--t-ui)/1.3 var(--sans); -webkit-font-smoothing: antialiased; }
 html { scroll-padding: 2rem 0 8rem; background: var(--bg); }
-button, input { font: inherit; color: inherit; letter-spacing: inherit; }
+button, input, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 button { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; -webkit-tap-highlight-color: transparent; }
 a { color: inherit; text-decoration: none; }
 ul { list-style: none; padding: 0; }
@@ -93,12 +96,30 @@ p.note:empty { display: none; }
 .msg[data-rejected=true] { color: var(--danger); font-weight: 500; }
 .err { color: var(--danger); font-size: 1.4rem; font-weight: 500; margin-top: .4rem; }
 .err:empty { display: none; }
+.msg.saving { color: var(--ink-2); font-size: 1.4rem; font-weight: 500; margin-top: .4rem; }
+/* The project page's status region stays on the page while empty, unseen, so that its next text is announced. */
+.page > p.note[role=status]:empty { display: block; position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+/* While a save is under way: these do nothing, and keep the focus. */
+[aria-disabled=true] { opacity: .55; cursor: default; }
 
 /* Lists: flat rows with hairlines */
 .list { max-width: 96rem; width: calc(100% - 2 * var(--gutter)); margin: 0 auto; }
 .line { border-bottom: 1px solid var(--line); }
 .line:first-child, .open + .line { border-top: 1px solid var(--line); }
-.issue-row { min-height: 3.8rem; display: flex; align-items: center; padding: .6rem 1.2rem .6rem 1.4rem; font-size: var(--t-row); line-height: 1.35; letter-spacing: -.002em; overflow-wrap: anywhere; }
+.issue-row { width: 100%; min-height: 3.8rem; display: flex; align-items: center; gap: 1.2rem; padding: .6rem 1.2rem .6rem 1.4rem; font-size: var(--t-row); line-height: 1.35; letter-spacing: -.002em; overflow-wrap: anywhere; }
+.issue-row:hover { background: var(--hover); }
+.issue-row:active { background: var(--press); }
+.issue-row[aria-disabled=true]:is(:hover, :active) { background: none; }
+.issue-row:focus-visible { outline-offset: -2px; border-radius: .6rem; }
+.issue-row .key { min-width: 6.4rem; color: var(--ink-2); white-space: nowrap; }
+.issue-title { flex: 1; min-width: 0; }
+
+/* Issue types: each has its own shape, and a colour */
+.type { font-size: 1.6rem; }
+.type-epic { color: var(--type-epic); }
+.type-story { color: var(--type-story); }
+.type-task { color: var(--type-task); }
+.type-bug { color: var(--type-bug); }
 
 /* The active sheet */
 .sheet { position: relative; background: var(--surface); color: var(--ink); border-radius: 1rem; box-shadow: 0 0 0 1px var(--surface-line), var(--shadow-m); }
@@ -127,6 +148,28 @@ p.note:empty { display: none; }
 .foot .go { height: 3.8rem; padding: 0 1.6rem; }
 .foot .go .i { font-size: 1.6rem; }
 .list .open.new { margin: -.4rem -.4rem 1.4rem -.4rem; }
+
+/* The expanded issue */
+.issue { padding: 1rem 1.6rem 1.6rem 2.2rem; }
+.issue::before { top: 1.1rem; }
+.issue-head { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin-right: -.6rem; }
+.issue-head .key { margin-right: 1.8rem; font-weight: 450; letter-spacing: .04em; color: var(--ink-2); }
+.issue-type { display: inline-flex; align-items: center; gap: .8rem; font-weight: 500; }
+.issue-head .quiet { margin-left: auto; }
+/* Focusing the collapse button shows the top of the sheet too. */
+.collapse { scroll-margin-top: 3rem; }
+.issue .title { margin-top: .6rem; }
+.description { margin-top: .8rem; max-width: 62em; font-size: var(--t-body); line-height: 1.45; }
+
+/* The issue form: a description under the title, the type picker at the lower left */
+.editor textarea.field { min-height: calc(2.9em + 1rem); field-sizing: content; resize: vertical; font-size: var(--t-body); line-height: 1.45; }
+/* Where the field grows with its text, it needs no handle. */
+@supports (field-sizing: content) { .editor textarea.field { resize: none; } }
+.pick { min-height: 3.6rem; display: inline-flex; align-items: center; gap: .8rem; margin-left: -.9rem; padding: 0 .9rem; border-radius: .8rem; font-weight: 500; white-space: nowrap; }
+.pick:hover { background: var(--hover); }
+.pick:active { background: var(--press); }
+.pick[aria-disabled=true]:is(:hover, :active) { background: none; }
+.pick > .i:last-child { font-size: 1.2rem; }
 
 /* Empty states */
 .shelf.new + .empty { padding-top: 2rem; }
@@ -213,7 +256,7 @@ p.note:empty { display: none; }
 
 /* Fingers need larger targets than a mouse does. */
 @media (pointer: coarse) {
-  .go, .projects .go, .go.small, .quiet, .me, .ic, .back, .menu button, .dock li a, .dock .add { min-height: 4.4rem; }
+  .go, .projects .go, .go.small, .quiet, .pick, .me, .ic, .back, .menu button, .dock li a, .dock .add { min-height: 4.4rem; }
   .me, .ic { min-width: 4.4rem; }
 }
 
@@ -236,10 +279,13 @@ p.note:empty { display: none; }
   .page .bar .go { margin: 0 0 .2rem auto; }
   .titles { padding: 0; flex: 1 1 auto; }
   .bar .titles h2 { gap: 1rem; padding: 0; }
-  .back, .quiet, .menu button { min-height: 4.4rem; }
+  .back, .quiet, .pick, .menu button { min-height: 4.4rem; }
   .go, .projects .go, .go.small { height: 4.4rem; } .bar .go { margin-right: 0; }
   .note { margin: 0 auto 1rem; }
-  .issue-row { padding: .8rem .4rem; min-height: 4.4rem; }
+  .issue-row { padding: .8rem .4rem; min-height: 4.4rem; gap: 1rem; }
+  .issue-row .key { min-width: 5.4rem; }
+  .issue { padding: .8rem 1.4rem 1.4rem; }
+  .pick > .i:last-child { display: none; }
   .list .open, .shelf .open, .list .open.new { margin-left: 0; margin-right: 0; }
   .sheet::before, .proj::before { left: -.7rem; top: 1rem; height: 3rem; width: 1.8rem; border-radius: .5rem; }
   .ic { width: 4.4rem; height: 4.4rem; }
@@ -281,7 +327,12 @@ p.note:empty { display: none; }
   .proj { padding: 10px 10px 10px 12px; }
   .pline { padding: 8px 0; }
   .editor, .shelf .editor { padding: 10px 10px 10px 12px; }
-  .issue-row { padding: 8px 2px; }
+  .issue-row { padding: 8px 2px; flex-wrap: wrap; gap: 4px 8px; }
+  .issue-title { flex-basis: 100%; }
+  .issue { padding: 10px 10px 10px 12px; }
+  .issue-head { gap: 4px 8px; margin-right: 0; }
+  .issue-head .key { margin-right: 0; white-space: normal; }
+  .pick { min-height: 4.4rem; white-space: normal; }
   .confirm { padding: 12px; }
   .dock li a, .dock [aria-current] { padding: 0 8px; gap: 6px; } .dock li span { max-width: 6rem; }
 }

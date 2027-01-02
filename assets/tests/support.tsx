@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { vi } from 'vitest';
 import { App } from '../App';
 
-export type Issue = { id: number; title: string };
+export type Issue = { id: number; title: string; identifier?: string; type?: string; description?: string | null };
+export type StoredIssue = Required<Issue>;
 export type Stored = { id: number; name: string };
 export type Call = { method: string; url: string; body: Record<string, unknown> | null };
 type Answer = Response | Promise<Response>;
@@ -32,14 +33,25 @@ export function held() {
  * A stand-in server with the answers of the real one. `intercept` sees each call
  * first and may answer it (return undefined to leave it to the stand-in).
  */
+/** What the server answers for an issue: the fields a fixture leaves out get plain values. */
+export const storedIssue = (issue: Issue): StoredIssue => ({
+  identifier: `IS-${issue.id}`,
+  type: 'task',
+  description: null,
+  ...issue,
+});
+
+// A blank description counts as none, as on the server.
+const storedDescription = (value: unknown) => (String(value ?? '').trim() === '' ? null : String(value));
+
 export function fakeServer(
   seed: { projects?: Stored[]; issues?: Record<number, Issue[]> } = {},
   intercept?: (call: Call) => Answer | undefined,
 ) {
   // Copies: a rename or a create in one test must not change the fixture of the next.
   const projects: Stored[] = (seed.projects ?? []).map((project) => ({ ...project }));
-  const issues: Record<number, Issue[]> = Object.fromEntries(
-    Object.entries(seed.issues ?? {}).map(([id, list]) => [id, list.map((issue) => ({ ...issue }))]),
+  const issues: Record<number, StoredIssue[]> = Object.fromEntries(
+    Object.entries(seed.issues ?? {}).map(([id, list]) => [id, list.map(storedIssue)]),
   );
   const calls: Call[] = [];
   let nextProject = Math.max(0, ...projects.map((project) => project.id)) + 1;
@@ -71,6 +83,20 @@ export function fakeServer(
       projects.push(project);
       return json(201, { project });
     }
+    const edit = /^\/api\/projects\/(\d+)\/issues\/(\d+)$/.exec(url);
+    if (edit && method === 'PATCH') {
+      const issue = (issues[Number(edit[1])] ?? []).find((candidate) => String(candidate.id) === edit[2]);
+      if (!issue) return errorBody(404, 'not_found');
+      if (body?.title !== undefined) {
+        const title = String(body.title).trim();
+        if (title === '') return errorBody(422, 'title_required');
+        if (title.length > 255) return errorBody(422, 'title_too_long');
+        issue.title = title;
+      }
+      if (body?.type !== undefined) issue.type = String(body.type);
+      if (body?.description !== undefined) issue.description = storedDescription(body.description);
+      return json(200, { issue: { ...issue } });
+    }
     const one = /^\/api\/projects\/(\d+)$/.exec(url);
     const stored = projects.find((project) => String(project.id) === (one?.[1] ?? /^\/api\/projects\/(\d+)\/issues$/.exec(url)?.[1]));
     if (!stored) return errorBody(404, 'not_found');
@@ -93,7 +119,13 @@ export function fakeServer(
       const title = String(body?.title ?? '').trim();
       if (title === '') return errorBody(422, 'title_required');
       if (title.length > 255) return errorBody(422, 'title_too_long');
-      const issue = { id: nextIssue++, title };
+      const id = nextIssue++;
+      const issue = storedIssue({
+        id,
+        title,
+        type: String(body?.type ?? 'task'),
+        description: storedDescription(body?.description),
+      });
       issues[stored.id] = [issue, ...(issues[stored.id] ?? [])];
       return json(201, { issue });
     }

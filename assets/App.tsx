@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import './app.css';
 import { ProjectPage } from './projects/ProjectPage';
 import { ProjectsPanel } from './projects/ProjectsPanel';
-import { projectSegment, type Navigate } from './projects/routing';
+import { projectSegment, type Guard, type Navigate } from './projects/routing';
 import { activeProjectId, useProjects } from './projects/useProjects';
 import { Dock } from './shell/Dock';
 import { Header } from './shell/Header';
@@ -21,6 +21,9 @@ export function App() {
   const [location, setLocation] = useState<Location>({ path: window.location.pathname, left: null, create: 0 });
   const requests = useRef(0);
   const [formOpen, setFormOpen] = useState(false);
+  // While the project page saves, and what it wants asked before it is left.
+  const [saving, setSaving] = useState(false);
+  const leaveGuard = useRef<Guard | null>(null);
   const store = useProjects();
 
   function show(path: string, create = false) {
@@ -40,8 +43,12 @@ export function App() {
   // Opening the page that is already open changes nothing: no history entry either.
   const navigate: Navigate = (path, options) => {
     if (path === window.location.pathname && !options?.create) return;
-    if (path !== window.location.pathname) window.history.pushState(null, '', path);
-    show(path, options?.create);
+    const leave = () => {
+      if (path !== window.location.pathname) window.history.pushState(null, '', path);
+      show(path, options?.create);
+    };
+    if (leaveGuard.current) leaveGuard.current(leave);
+    else leave();
   };
 
   const segment = projectSegment(location.path);
@@ -61,7 +68,7 @@ export function App() {
 
   return (
     <>
-      <Header navigate={navigate} />
+      <Header navigate={navigate} disabled={saving} />
       <main>
         {onOverview ? (
           <ProjectsPanel
@@ -72,7 +79,14 @@ export function App() {
             onFormOpen={setFormOpen}
           />
         ) : (
-          <ProjectPage key={segment} segment={segment} navigate={navigate} store={store} />
+          <ProjectPage
+            key={segment}
+            segment={segment}
+            navigate={navigate}
+            store={store}
+            leaveGuard={leaveGuard}
+            onSaving={setSaving}
+          />
         )}
       </main>
       <Dock
@@ -82,6 +96,7 @@ export function App() {
         openId={!onOverview && IDENTIFIER.test(segment) ? Number(segment) : null}
         navigate={navigate}
         onAdd={addProject}
+        disabled={saving}
       />
     </>
   );

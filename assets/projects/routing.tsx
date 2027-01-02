@@ -3,6 +3,9 @@ import { type MouseEvent, type ReactNode } from 'react';
 /** Opens a page in place. `create` asks the overview to open its create form. */
 export type Navigate = (path: string, options?: { create?: boolean }) => void;
 
+/** Asked before the page is left: it calls `leave` now, later, or not at all. */
+export type Guard = (leave: () => void) => void;
+
 export const projectPath = (id: number) => `/projects/${id}`;
 
 export const projectLinkId = (id: number | string) => `open-project-${id}`;
@@ -18,13 +21,15 @@ type Props = {
   title?: string;
   current?: boolean;
   active?: boolean;
+  /** Following it does nothing for now. It keeps the focus and stays a link. */
+  disabled?: boolean;
   to: string;
   navigate: Navigate;
   children: ReactNode;
 };
 
 /** A real link that changes the page in place on a plain primary click. */
-export function RouteLink({ id, className, title, current, active, to, navigate, children }: Props) {
+export function RouteLink({ id, className, title, current, active, disabled, to, navigate, children }: Props) {
   function open(event: MouseEvent<HTMLAnchorElement>) {
     // Anything else, such as opening in a new tab, is the browser's.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -33,7 +38,7 @@ export function RouteLink({ id, className, title, current, active, to, navigate,
   }
 
   return (
-    <a id={id} className={className} title={title} aria-current={current ? 'page' : undefined} data-active={active ? 'true' : undefined} href={to} onClick={open}>
+    <a id={id} className={className} title={title} aria-current={current ? 'page' : undefined} data-active={active ? 'true' : undefined} aria-disabled={disabled || undefined} href={to} onClick={open}>
       {children}
     </a>
   );
